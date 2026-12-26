@@ -93,9 +93,11 @@ export const App: React.FC = () => {
           <WorkspaceShell
             user={user}
             onLogout={() => {
-              tokenStorage.clear();
-              queryClient.clear();
-              setUser(null);
+              void nexusApi.logout().catch(() => undefined).finally(() => {
+                tokenStorage.clear();
+                queryClient.clear();
+                setUser(null);
+              });
             }}
           />
         ) : (

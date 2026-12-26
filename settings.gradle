@@ -1,4 +1,4 @@
-﻿rootProject.name = 'nexuswork'
+rootProject.name = 'nexuswork'
 
 include 'platform-common'
 include 'module-workspace'

@@ -181,6 +181,7 @@ public class IssueService {
         accessControlPort.requireWorkspaceRole(workspaceId, actorId, WorkspaceRole.VIEWER);
 
         IssueEntity issue = issueRepository.findByWorkspaceIdAndIssueKey(workspaceId, issueKey)
+                .filter(i -> !i.isArchived())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "이슈를 찾을 수 없습니다: " + issueKey));
         return issueQueryMapper.selectIssueSummaryById(issue.getId());
     }
@@ -202,6 +203,7 @@ public class IssueService {
         requireProjectInWorkspace(workspaceId, projectId);
 
         IssueEntity issue = issueRepository.findByIdAndProjectId(issueId, projectId)
+                .filter(i -> !i.isArchived())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "이슈를 찾을 수 없습니다."));
 
         if (request.expectedVersion() != null && !request.expectedVersion().equals(issue.getVersion())) {
@@ -269,6 +271,7 @@ public class IssueService {
         requireProjectInWorkspace(workspaceId, projectId);
 
         IssueEntity issue = issueRepository.findByIdAndProjectId(issueId, projectId)
+                .filter(i -> !i.isArchived())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "이슈를 찾을 수 없습니다."));
 
         if (!accessControlPort.isWorkspaceMember(workspaceId, newReporterId)) {
@@ -295,6 +298,44 @@ public class IssueService {
     }
 
     /**
+     * Date: 2026-12-26
+     * Author: JaeHwan
+     * Purpose: 보고자 본인 또는 워크스페이스 ADMIN 권한을 확인한 뒤 이슈를 소프트 삭제(보관)한다.
+     */
+    @Transactional
+    public void archiveIssue(Long workspaceId, Long projectId, Long issueId, AuthenticatedUser actor) {
+        WorkspaceRole role = accessControlPort.requireWorkspaceRole(workspaceId, actor.userId(), WorkspaceRole.MEMBER);
+        requireProjectInWorkspace(workspaceId, projectId);
+
+        IssueEntity issue = issueRepository.findByIdAndProjectId(issueId, projectId)
+                .filter(i -> !i.isArchived())
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "이슈를 찾을 수 없습니다."));
+
+        if (!issue.getReporterId().equals(actor.userId()) && role != WorkspaceRole.ADMIN) {
+            log.warn("Issue archive denied (not reporter or ADMIN): workspaceId={}, issueId={}, actorId={}",
+                    workspaceId, issueId, actor.userId());
+            throw new BusinessException(ErrorCode.FORBIDDEN, "보고자 본인 또는 ADMIN만 이슈를 보관할 수 있습니다.");
+        }
+
+        issue.archive();
+        issueRepository.flush();
+
+        eventPublisher.publishEvent(new IssueActivityEvent(
+                workspaceId,
+                projectId,
+                issue.getId(),
+                issue.getIssueKey(),
+                issue.getTitle(),
+                "ISSUE_ARCHIVED",
+                "이슈 보관(삭제)",
+                actor.userId(),
+                actor.displayName()
+        ));
+
+        log.info("Issue archived: workspaceId={}, projectId={}, issueKey={}", workspaceId, projectId, issue.getIssueKey());
+    }
+
+    /**
      * Date: 2026-11-17
      * Author: Antigravity
      * Purpose: 칸반 보드 또는 백로그 드래그 이동 시 워크플로우 전이를 검증하고 O(1) LexoRank 행 갱신을 수행한다.
@@ -311,6 +352,7 @@ public class IssueService {
         requireProjectInWorkspace(workspaceId, projectId);
 
         IssueEntity issue = issueRepository.findByIdAndProjectId(issueId, projectId)
+                .filter(i -> !i.isArchived())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "이슈를 찾을 수 없습니다."));
 
         Long currentStatusId = issue.getStatusId();
@@ -367,6 +409,7 @@ public class IssueService {
         accessControlPort.requireWorkspaceRole(workspaceId, actorId, WorkspaceRole.VIEWER);
         requireProjectInWorkspace(workspaceId, projectId);
         issueRepository.findByIdAndProjectId(issueId, projectId)
+                .filter(i -> !i.isArchived())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "이슈를 찾을 수 없습니다."));
 
         List<IssueCommentRow> rows = issueQueryMapper.selectCommentsByIssueId(issueId);
@@ -483,6 +526,7 @@ public class IssueService {
         accessControlPort.requireWorkspaceRole(workspaceId, actor.userId(), WorkspaceRole.MEMBER);
         requireProjectInWorkspace(workspaceId, projectId);
         issueRepository.findByIdAndProjectId(issueId, projectId)
+                .filter(i -> !i.isArchived())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "이슈를 찾을 수 없습니다."));
 
         IssueCommentEntity comment = commentRepository.findByIdAndIssueId(commentId, issueId)
@@ -516,6 +560,7 @@ public class IssueService {
         WorkspaceRole role = accessControlPort.requireWorkspaceRole(workspaceId, actor.userId(), WorkspaceRole.MEMBER);
         requireProjectInWorkspace(workspaceId, projectId);
         issueRepository.findByIdAndProjectId(issueId, projectId)
+                .filter(i -> !i.isArchived())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "이슈를 찾을 수 없습니다."));
 
         IssueCommentEntity comment = commentRepository.findByIdAndIssueId(commentId, issueId)

@@ -175,4 +175,28 @@ public class WorkspaceService {
                 member.getCreatedAt()
         );
     }
+
+    /**
+     * Date: 2026-12-26
+     * Author: JaeHwan
+     * Purpose: ADMIN 권한 확인 후 워크스페이스 멤버를 제거하며 마지막 ADMIN 제거는 차단한다.
+     */
+    @Transactional
+    public void removeMember(Long workspaceId, Long actorId, Long targetUserId) {
+        accessControlPort.requireWorkspaceRole(workspaceId, actorId, WorkspaceRole.ADMIN);
+
+        WorkspaceMemberEntity member = memberRepository.findByWorkspaceIdAndUserId(workspaceId, targetUserId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "워크스페이스 멤버를 찾을 수 없습니다."));
+
+        if (member.getRole() == WorkspaceRole.ADMIN) {
+            long adminCount = memberRepository.countByWorkspaceIdAndRole(workspaceId, WorkspaceRole.ADMIN);
+            if (adminCount <= 1L) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT, "최소 한 명의 ADMIN은 워크스페이스에 남아 있어야 합니다.");
+            }
+        }
+
+        memberRepository.delete(member);
+        log.info("Workspace member removed: workspaceId={}, actorId={}, targetUserId={}",
+                workspaceId, actorId, targetUserId);
+    }
 }

@@ -39,7 +39,7 @@ NexusWork는 5개 도메인 모듈(`workspace`, `tracker`, `wiki`, `link-search`
 - 양방향 지식-작업-개발 그래프: 지식 문서 내 `workIssueEmbed` 임베드·텍스트 선택 파생 이슈 생성(`DERIVED_FROM`)·역방향 백링크·GitHub PR/커밋/브랜치를 하나의 추적 그래프로 연결합니다.
 - 하이브리드 영속성(JPA + MyBatis): 상태 변경·낙관적/비관적 락 정합성은 Spring Data JPA가 담당하고, 대시보드 차트·WBS 간트·Closure 트리·통합 검색 등 복합 읽기는 MyBatis XML `<constructor>` 매핑으로 단일 쿼리 최적화합니다.
 - 순환·XSS·에코 차단 무결성: 블로킹 의존성 BFS 사이클 차단, Closure Table 서브트리 순환 차단, TipTap JSON AST 화이트리스트 검증, GitHub Webhook HMAC-SHA256 상수 시간 검증 및 코멘트 에코 마커(`<!-- nexus-comment-id:... -->`) 차단을 적용했습니다.
-- 즉시 구동 가능한 로컬 & 컨테이너 환경: Docker Compose 기반 PostgreSQL 16(`pg_trgm` 한국어 검색)과 H2 PostgreSQL 호환 모드(`local-h2`)를 모두 지원하며, 민감 시크릿은 `.env`로 분리해 GitHub 업로드를 안전하게 보호합니다.
+- 심층 보안 방어 & 4계층 QA: Refresh Token Rotation·재사용 탐지·서버 로그아웃·Rate Limit(429)·보안 헤더·SSE/활동로그 ACL 격리·첨부파일 Magic Byte/500MB 쿼터를 적용하고, 보안 통합 테스트·IntelliJ HTTP QA·GitHub Actions CI를 갖췄습니다.
 
 ---
 
@@ -53,7 +53,7 @@ NexusWork는 5개 도메인 모듈(`workspace`, `tracker`, `wiki`, `link-search`
 | Rich Text & Crypto | Jackson AST Validator (TipTap JSON Whitelist), AES-256-GCM 자격 증명 암호화, HMAC-SHA256 Webhook 서명 검증 |
 | Database | PostgreSQL 16 (`local` 프로필 + `pg_trgm` GIN 인덱스), H2 Database PostgreSQL Mode (`local-h2` / `test` 프로필) |
 | Frontend | React 18.3, TypeScript 5.6, Vite 5.4, Tailwind CSS 3.4, TanStack React Query 5.62, dnd-kit, TipTap 2.10, Axios, Lucide React |
-| Test & Docs | JUnit 5, Spring Test / Spring Security Test, OpenAPI / Swagger UI (SpringDoc 2.6.0) |
+| Test & Docs | JUnit 5, Spring Test / Spring Security Test, IntelliJ HTTP Client QA, GitHub Actions CI, OpenAPI / Swagger UI (SpringDoc 2.6.0) |
 
 ### 실행환경
 
@@ -71,13 +71,13 @@ Docker Compose (PostgreSQL 16-alpine · pg_trgm Extension) 또는 H2 File DB
 | 모듈 | 역할 | 소유 도메인 및 핵심 컴포넌트 |
 | :--- | :--- | :--- |
 | `platform-common` | 공통 코어 | 표준 `ApiResponse`, `GlobalExceptionHandler`, 도메인 이벤트(`IssueActivityEvent`, `IssueCommentCreatedEvent`), `AccessControlPort`, `AesGcmCryptoService`, `LexoRankCalculator`, `TipTapAstValidator`, `LocalStorageAdapter` |
-| `module-workspace` | 인증 · RBAC | JWT 액세스/리프레시 발급(`AuthService`), `JwtAuthenticationFilter`, 워크스페이스 및 멤버 역할(`ADMIN`/`MEMBER`/`VIEWER`) 인가(`WorkspaceAccessService`) |
-| `module-tracker` | 작업 · 차트 · 간트 | 프로젝트 채번 시퀀스, 커스텀 워크플로우 전이, 스프린트 생명주기, LexoRank 보드, 라벨/체크리스트/서브태스크/BFS 블로킹(`TaskEnhancementService`), 1단계 댓글/대댓글·소프트 삭제, 보고자/워처, 대시보드·WBS 간트(`DashboardService`) |
-| `module-wiki` | 지식 베이스 | 스페이스(`SpaceService`), Closure Table 계층 트리(`PageService`), 상속 ACL 차단 카운트, 낙관적 잠금 버전 히스토리·복원, 자동 임시저장 초안 |
-| `module-link-search` | 그래프 · 검색 · 알림 | 이슈-문서 링크(`EntityLinkService`), `pg_trgm`/LIKE 통합 검색(`UnifiedSearchService`), 태스크별 최대 5개 첨부파일(`AttachmentService`), `@멘션`/워처 영구 알림함 및 SSE 스트림(`NotificationService`), 편집 프레즌스 |
-| `module-github` | GitHub 연동 | AES-GCM 암호화 PAT/Webhook Secret, HMAC-SHA256 서명 검증 및 `Delivery ID` 멱등성(`GithubWebhookService`), 역행 방지 자동 상태 전이, PR 코멘트 양방향 동기화(`GithubCommentSyncService`), 릴리즈 노트 자동 생성 |
-| `platform-bootstrap` | 실행 · 마이그레이션 | `NexusWorkApplication`, Flyway 스키마 마이그레이션(`V1`~`V5`), `SecurityConfig`, `OpenApiConfig`, `DataSeeder` |
-| `frontend` | SaaS 콘솔 (`5173`) | 다크 인디고/슬레이트 하이브리드 UI, 워크스페이스 온보딩, 대시보드 차트, 드래그앤드롭 보드, WBS 간트, TipTap 지식 에디터, GitHub 패널 |
+| `module-workspace` | 인증 · RBAC | JWT `jti` 발급·Refresh Token Rotation/재사용 탐지·로그아웃·비밀번호 변경(`AuthService`), `JwtAuthenticationFilter`, 워크스페이스 및 멤버 초대/역할변경/제거(`WorkspaceService`, `ADMIN`/`MEMBER`/`VIEWER`) |
+| `module-tracker` | 작업 · 차트 · 간트 | 프로젝트 채번 시퀀스, 커스텀 워크플로우 전이, 스프린트 생명주기, LexoRank 보드, 이슈 소프트 삭제(보관), 라벨/체크리스트/서브태스크/BFS 블로킹(`TaskEnhancementService`), 1단계 댓글/대댓글·소프트 삭제, 보고자/워처, 대시보드·WBS 간트(`DashboardService`) |
+| `module-wiki` | 지식 베이스 | 스페이스(`SpaceService`), Closure Table 계층 트리(`PageService`), 상속 ACL 차단 카운트(`canAccessPage`), 낙관적 잠금 버전 히스토리·복원, 자동 임시저장 초안 |
+| `module-link-search` | 그래프 · 검색 · 알림 | 이슈-문서 링크(`EntityLinkService`), `pg_trgm`/LIKE 통합 검색(`UnifiedSearchService`), 태스크별 최대 5개 첨부파일·Magic Byte 검증·500MB 쿼터(`AttachmentService`), ACL 필터링 활동로그, `@멘션`/워처 영구 알림함 및 수신자 한정 SSE 스트림(`PresenceService`, `NotificationService`) |
+| `module-github` | GitHub 연동 | AES-GCM 암호화 PAT/Webhook Secret, 저장소/브랜치 경로 검증(`/repos/{owner}/{repo}`), HMAC-SHA256 서명 검증 및 `Delivery ID` 멱등성(`GithubWebhookService`), 역행 방지 상태 전이, PR 코멘트 동기화 및 `GithubOutboxRelayWorker`(최대 3회 비동기 재시도), 릴리즈 노트 자동 생성 |
+| `platform-bootstrap` | 실행 · 마이그레이션 | `NexusWorkApplication`, Flyway 스키마 마이그레이션(`V1`~`V6`), `SecurityConfig`, `AuthRateLimitFilter`, `OpenApiConfig`, `DataSeeder` |
+| `frontend` | SaaS 콘솔 (`5173`) | 다크 인디고/슬레이트 하이브리드 UI, 워크스페이스 온보딩, 멤버 관리 패널, 비밀번호 변경 모달, 대시보드 차트, 드래그앤드롭 보드, WBS 간트, TipTap 지식 에디터, SSE 지수 백오프 자동 재연결, GitHub 패널 |
 
 <details>
 <summary>열기 — 모듈러 모놀리스 & 이벤트/그래프 아키텍처 (Mermaid)</summary>
@@ -85,7 +85,7 @@ Docker Compose (PostgreSQL 16-alpine · pg_trgm Extension) 또는 H2 File DB
 
 ```mermaid
 flowchart LR
-  UI["React SaaS Console (5173)"] --> SEC["SecurityConfig + JwtAuthenticationFilter (8080)"]
+  UI["React SaaS Console (5173)"] --> SEC["SecurityConfig + RateLimit + JWT (8080)"]
   SEC --> WS["module-workspace (Auth / RBAC)"]
   SEC --> TRK["module-tracker (Board / WBS / Dashboard / Comment)"]
   SEC --> WIKI["module-wiki (Space / Closure Tree / ACL / Draft)"]
@@ -103,7 +103,7 @@ flowchart LR
   GH -- "PR / Push / Comment Webhook" --> TRK
   GH -- "Auto Release Notes" --> WIKI
 
-  TRK & WIKI & LNK & GH --> DB[("PostgreSQL 16 / H2 (Flyway V1~V5)")]
+  TRK & WIKI & LNK & GH --> DB[("PostgreSQL 16 / H2 (Flyway V1~V6)")]
 ```
 
 </div>
@@ -123,15 +123,15 @@ flowchart LR
 
 | 도메인 | Method | URI (`/api/v1` 기준) | 설명 | 권한 |
 | :--- | :---: | :--- | :--- | :--- |
-| 인증 | `POST / GET` | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me` | 회원가입, 로그인, 토큰 재발급, 내 프로필 조회 | Public / Bearer JWT |
-| 워크스페이스 | `GET / POST / PATCH` | `/workspaces`, `/workspaces/{id}/members`, `/members/{userId}` | 워크스페이스 목록·생성, 멤버 초대·역할 변경 | Bearer / `VIEWER` / `ADMIN` |
+| 인증 | `POST / GET / PATCH` | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/password`, `/auth/me` | 회원가입(영문+숫자 8~64자), 로그인, Refresh Rotation, 서버 로그아웃, 비밀번호 변경, 프로필 조회 | Public(Rate Limited) / Bearer JWT |
+| 워크스페이스 | `GET / POST / PATCH / DELETE` | `/workspaces`, `/workspaces/{id}/members`, `/members/{userId}` | 워크스페이스 목록·생성, 멤버 초대·역할 변경·제거(마지막 `ADMIN` 보호) | Bearer / `VIEWER` / `ADMIN` |
 | 프로젝트 · 스프린트 | `GET / POST` | `/workspaces/{id}/projects`, `/{projectId}/statuses`, `/sprints[/start\|close]` | 프로젝트·상태 컬럼 추가, 스프린트 생성·시작·종료 | `VIEWER` / `MEMBER` |
-| 작업 · 댓글 · 워처 | `GET / POST / PATCH / DELETE` | `/workspaces/{id}/projects/{pId}/issues`, `/{issueId}/move`, `/comments`, `/reporter`, `/watchers` | 이슈 CRUD·이동, 1단계 댓글/대댓글·소프트 삭제, 보고자·워처 관리 | `VIEWER` / `MEMBER` (`ADMIN` 강제삭제) |
+| 작업 · 댓글 · 워처 | `GET / POST / PATCH / DELETE` | `/workspaces/{id}/projects/{pId}/issues`, `/{issueId}[/move\|comments\|reporter\|watchers]` | 이슈 CRUD·이동·보관(소프트 삭제), 1단계 댓글/대댓글·소프트 삭제, 보고자·워처 관리 | `VIEWER` / `MEMBER` (보관: 보고자/`ADMIN`, 댓글삭제: 작성자/`ADMIN`) |
 | 태스크 고도화 | `GET / POST / PATCH / DELETE` | `/workspaces/{id}/my-tasks`, `/projects/{pId}/labels`, `/checklists`, `/parent`, `/relations` | 내 작업 뷰, 라벨, 체크리스트, 서브태스크, 블로킹 의존성 | `VIEWER` / `MEMBER` |
 | 대시보드 · 간트 | `GET` | `/workspaces/{id}/dashboard`, `/workspaces/{id}/wbs-gantt` | 담당자·상태·해결추이 통계 및 WBS 계층 간트 조회 | `VIEWER` |
 | 지식 베이스 | `GET / POST / PUT / DELETE` | `/workspaces/{id}/spaces`, `/spaces/{sId}/pages/tree`, `/pages/{pId}[/move\|versions\|draft\|permissions]` | 스페이스, 트리 조회·이동, 버전 복원, 임시저장, 페이지 ACL | `VIEWER` / `MEMBER` + Page ACL |
 | 링크 · 검색 · 알림 | `GET / POST / PATCH / DELETE` | `/workspaces/{id}/pages/{pId}/derive-issue`, `/links`, `/search`, `/attachments`, `/notifications`, `/events/stream` | 문서→이슈 파생, 통합 검색, 첨부(최대 5개), 알림함, SSE 구독 | `VIEWER` / `MEMBER` |
-| GitHub 연동 | `GET / POST` | `/workspaces/{id}/github/integrations\|bindings\|release-notes`, `/api/v1/webhooks/github/{bindingId}` | PAT/Webhook Secret 저장, 브랜치·PR 조회, 시뮬레이션, 릴리즈 노트, Webhook 수신 | `VIEWER` / `MEMBER` / HMAC-SHA256 |
+| GitHub 연동 | `GET / POST` | `/workspaces/{id}/github/integrations\|bindings\|release-notes`, `/webhooks/github/{bindingId}` | PAT/Webhook Secret 저장, 브랜치·PR 조회, 시뮬레이션, 릴리즈 노트, Webhook 수신 | `VIEWER` / `MEMBER` / HMAC-SHA256 |
 
 </div>
 </details>
@@ -140,7 +140,7 @@ flowchart LR
 
 ## ERD · 데이터베이스 모델
 
-Flyway 마이그레이션([V1](platform-bootstrap/src/main/resources/db/migration/common/V1__init_schema.sql) ~ [V5](platform-bootstrap/src/main/resources/db/migration/common/V5__dashboard_notification_enhancement.sql))과 방언별 인덱스([V2_h2](platform-bootstrap/src/main/resources/db/migration/h2/V2__h2_indexes.sql), [V2_postgresql](platform-bootstrap/src/main/resources/db/migration/postgresql/V2__pg_trgm_indexes.sql))로 PostgreSQL 16과 H2에서 동일한 스키마 정합성(`ddl-auto: validate`)을 유지합니다.
+Flyway 마이그레이션([V1](platform-bootstrap/src/main/resources/db/migration/common/V1__init_schema.sql) ~ [V6](platform-bootstrap/src/main/resources/db/migration/common/V6__security_and_lifecycle_enhancement.sql))과 방언별 인덱스([V2_h2](platform-bootstrap/src/main/resources/db/migration/h2/V2__h2_indexes.sql), [V2_postgresql](platform-bootstrap/src/main/resources/db/migration/postgresql/V2__pg_trgm_indexes.sql))로 PostgreSQL 16과 H2에서 동일한 스키마 정합성(`ddl-auto: validate`)을 유지합니다.
 
 <details>
 <summary>열기 — 도메인 ERD (Mermaid) 및 테이블 목록</summary>
@@ -149,6 +149,7 @@ Flyway 마이그레이션([V1](platform-bootstrap/src/main/resources/db/migratio
 ```mermaid
 erDiagram
   NEXUS_USER ||--o{ WORKSPACE_MEMBER : joins
+  NEXUS_USER ||--o{ AUTH_REFRESH_TOKEN : issues
   WORKSPACE ||--o{ WORKSPACE_MEMBER : has
   WORKSPACE ||--o{ TRACKER_PROJECT : contains
   WORKSPACE ||--o{ WIKI_SPACE : contains
@@ -175,7 +176,7 @@ erDiagram
   GITHUB_PULL_REQUEST ||--o{ GITHUB_PR_ISSUE_LINK : links
 ```
 
-- 계정·워크스페이스: `nexus_user`, `workspace`, `workspace_member`
+- 계정·워크스페이스: `nexus_user`, `auth_refresh_token`, `workspace`, `workspace_member`
 - 작업 트래커: `tracker_project`, `tracker_project_sequence`, `tracker_workflow_status`, `tracker_workflow_transition`, `tracker_sprint`, `tracker_issue`, `tracker_issue_comment`, `tracker_label`, `tracker_issue_label`, `tracker_issue_checklist`, `tracker_issue_relation`, `tracker_issue_watcher`
 - 지식 베이스: `wiki_space`, `wiki_page`, `wiki_page_closure`, `wiki_page_version`, `wiki_page_draft`, `wiki_page_permission`
 - 그래프·첨부·알림: `entity_link`, `attachment`, `audit_activity_log`, `workspace_notification`
@@ -188,11 +189,12 @@ erDiagram
 
 ## 주요 기능
 
-- 작업 트래커 & 칸반/백로그/WBS 간트: 비관적 락 기반 프로젝트별 채번(`NEXUS-1`~), 커스텀 워크플로우 전이 검증, LexoRank 보드 드래그앤드롭 재정렬, 에픽-스토리-태스크-서브태스크 계층 기반 WBS Gantt-Chart 및 대시보드 통계 차트(담당자별 막대·도넛·일별 해결 추이)를 제공합니다.
+- 작업 트래커 & 칸반/백로그/WBS 간트: 비관적 락 기반 프로젝트별 채번(`NEXUS-1`~), 커스텀 워크플로우 전이 검증, LexoRank 보드 드래그앤드롭 재정렬, 보고자/`ADMIN` 권한 이슈 보관(소프트 삭제), 에픽-스토리-태스크-서브태스크 계층 기반 WBS Gantt-Chart 및 대시보드 통계 차트(담당자별 막대·도넛·일별 해결 추이)를 제공합니다.
 - 태스크 고도화 & 협업 스레드: 라벨, 체크리스트, BFS 사이클 차단 블로킹 관계, 1단계 댓글/대댓글·작성자/ADMIN 권한 소프트 삭제, `@멘션` 자동완성, 보고자 변경 및 워처 구독 토글을 지원합니다.
-- 첨부파일 & 실시간 알림: 태스크당 최대 5개 첨부파일 상한을 비관적 잠금으로 보장하고, `@멘션`·워처 이벤트를 `workspace_notification` 영구 저장과 SSE(`/events/stream`) 토스트로 동시에 전달합니다.
-- 지식 베이스(TipTap 에디터 & Closure 트리): 스페이스별 계층 트리 이동(사이클 차단), 상위 페이지 `VIEW`/`EDIT` ACL 상속 검사, 버전 히스토리 비교·복원, 편집 프레즌스 하트비트 및 문서 내 작업 이슈 임베드·파생 생성을 제공합니다.
-- GitHub 양방향 연동: AES-256-GCM 암호화 PAT/Secret 보관, HMAC-SHA256 상수 시간 서명 검증 및 Delivery ID 멱등성 제어, 스마트 커밋/PR 매핑 및 `DONE` 역행 방지 상태 전이, PR 코멘트 양방향 동기화(에코 마커 중복 차단), 스프린트 릴리즈 노트 자동 생성을 지원합니다.
+- 첨부파일 & 실시간 알림: 태스크당 최대 5개 첨부파일 상한(비관적 잠금), 바이너리 Magic Byte 검증·업로더/`ADMIN` 삭제 제한·500MB 워크스페이스 쿼터를 적용하고, `@멘션`·워처 이벤트를 `workspace_notification` 영구 저장과 수신자 한정 SSE(`/events/stream`, 지수 백오프 자동 재연결) 토스트로 동시에 전달합니다.
+- 인증 세션 & 워크스페이스 관리: JWT `jti` 기반 Refresh Token Rotation 및 재사용 탐지(전체 세션 즉시 폐기), 서버 로그아웃, 비밀번호 변경, IP 기반 Rate Limiting(429), 멤버 관리 패널(초대·역할 변경·제거)을 제공합니다.
+- 지식 베이스(TipTap 에디터 & Closure 트리): 스페이스별 계층 트리 이동(사이클 차단), 상위 페이지 `VIEW`/`EDIT` ACL 상속 검사(활동 로그·프레즌스·검색 일관 적용), 버전 히스토리 비교·복원, 편집 프레즌스 하트비트 및 문서 내 작업 이슈 임베드·파생 생성을 제공합니다.
+- GitHub 양방향 연동: AES-256-GCM 암호화 PAT/Secret 보관, 저장소/브랜치 경로 검증(`/repos/{owner}/{repo}`), HMAC-SHA256 상수 시간 서명 검증 및 Delivery ID 멱등성 제어, 스마트 커밋/PR 매핑 및 `DONE` 역행 방지 상태 전이, PR 코멘트 양방향 동기화(에코 마커 차단 + `github_sync_outbox` 실패 재시도 워커), 스프린트 릴리즈 노트 자동 생성을 지원합니다.
 
 ---
 
@@ -209,6 +211,7 @@ erDiagram
 | 지식 계층 구조 | Closure Table (`wiki_page_closure`) | 재귀 CTE 없이 `ancestor_id`/`descendant_id`/`depth` 단일 조인으로 브레드크럼, 서브트리 이동 사이클 차단, 조상 페이지 상속 ACL 검증을 DBMS 독립적으로 처리합니다. |
 | 문서 XSS 방어 | TipTap JSON AST 화이트리스트 검증 | HTML 문자열을 직접 렌더링/저장하는 대신 `TipTapAstValidator`가 허용 노드(`workIssueEmbed`, `pageLink`, `mention` 등)와 안전 링크 스킴(`http`/`https`/`mailto`)만 통과시킵니다. |
 | GitHub 보안·멱등 | AES-GCM + 상수 시간 HMAC + 에코 마커 | 외부 토큰/시크릿은 DB 평문 저장을 배제하고, Webhook 검증 시 `MessageDigest.isEqual`로 타이밍 공격을 방어하며 `<!-- nexus-comment-id:{id} -->` 마커로 PR 코멘트 무한 루프를 차단합니다. |
+| 세션·보안 방어 | Refresh Rotation + 재사용 탐지 + Rate Limit | `auth_refresh_token`에 SHA-256 해시만 저장하고 폐기된 토큰 재사용 시 `@Transactional(noRollbackFor)`로 해당 사용자의 모든 활성 세션을 즉시 폐기합니다. 공개 인증/Webhook 경로에는 `AuthRateLimitFilter`(분당 30회, 429)와 보안 헤더(`DENY`/`nosniff`/`no-referrer`)를 적용했습니다. |
 | 시크릿 분리 | `.env` + `spring.config.import` + `.gitignore` | 루트 `.env`를 `.gitignore`로 차단하고 `application.yml`이 `optional:file:.env[.properties]`를 로드하도록 구성해, 코드 저장소에 JWT·암호화 키·DB 비밀번호가 노출되지 않도록 격리했습니다. |
 
 </div>
@@ -262,6 +265,16 @@ private void enforceIssueAttachmentLimit(Long workspaceId, Long issueId) {
 </div>
 </details>
 
+<details>
+<summary>4. GitHub Outbox 비트랜잭션 재시도 및 커밋 후 ACL 필터링 SSE 발행</summary>
+<div markdown="1">
+
+- Outbox 워커 분리: [GithubOutboxRelayWorker.java](module-github/src/main/java/com/nexuswork/github/service/GithubOutboxRelayWorker.java)는 `PENDING` 상태 실패 건을 조회해 DB 트랜잭션 밖에서 외부 GitHub API를 호출한 뒤, 결과 상태(`SENT` / 최대 3회 `FAILED`)만 `TransactionTemplate` 단기 트랜잭션으로 기록해 커넥션 풀 점유를 방지합니다.
+- SSE 자원 보호 및 ACL 격리: [PresenceService.java](module-link-search/src/main/java/com/nexuswork/linksearch/service/PresenceService.java)는 사용자당 최대 5개의 SSE 연결 상한을 유지하고, [EntityLinkService.java](module-link-search/src/main/java/com/nexuswork/linksearch/service/EntityLinkService.java)의 활동 이벤트는 `afterCommit()` 시점에 `VIEW` 권한 보유 구독자에게만 전송합니다.
+
+</div>
+</details>
+
 ---
 
 ## 트러블슈팅
@@ -303,6 +316,19 @@ private void enforceIssueAttachmentLimit(Long workspaceId, Long issueId) {
 </div>
 </details>
 
+<details>
+<summary>4. GitHub REST 경로 %2F 인코딩 결함 및 동일 초 JWT Refresh Token 충돌 방지</summary>
+<div markdown="1">
+
+- [문제 상황 & 원인]
+  - `RestClient`의 `/repos/{repo}`에 `"owner/repo"`를 단일 변수로 바인딩하면 `/`가 `%2F`로 인코딩되어 실 GitHub API 호출 시 404 오류가 발생하며, 경로 검증 부재 시 `../` Path Injection 위험이 있었습니다.
+  - 또한 Refresh Token을 DB 유니크 해시로 관리할 때 동일 초(`iat`/`exp` 초 단위)에 연속 발급되면 같은 JWT 문자열이 생성되어 유니크 제약 충돌이 발생할 수 있습니다.
+- [해결 과정]
+  - [RestClientGithubApiClient.java](module-github/src/main/java/com/nexuswork/github/client/RestClientGithubApiClient.java)에서 저장소/브랜치 정규식 검증 및 `..` 차단 후 `/repos/{owner}/{repo}`로 분리 바인딩했고, [JwtTokenProvider.java](module-workspace/src/main/java/com/nexuswork/workspace/security/JwtTokenProvider.java)에 `UUID` 기반 `jti` 클레임을 추가해 전역 고유성을 확보했습니다.
+
+</div>
+</details>
+
 ---
 
 ## 실행 방법 · 테스트 가이드
@@ -333,8 +359,10 @@ private void enforceIssueAttachmentLimit(Long workspaceId, Long issueId) {
 
 ### 3. 테스트 구성 및 실행 방법
 
-- 백엔드 전체 단위·통합 테스트 12종(단위 테스트 9종 + SpringBoot 통합 테스트 3종): IntelliJ Run Configuration [NexusAllTests.xml](.idea/runConfigurations/NexusAllTests.xml) 또는 아래 명령으로 실행할 수 있습니다.
+- 백엔드 전체 단위·통합·보안 테스트 13종(단위 테스트 9종 + SpringBoot 통합 테스트 4종, [SecurityHardeningIntegrationTest.java](platform-bootstrap/src/test/java/com/nexuswork/SecurityHardeningIntegrationTest.java) 포함): IntelliJ Run Configuration [NexusAllTests.xml](.idea/runConfigurations/NexusAllTests.xml) 또는 아래 명령으로 실행할 수 있습니다.
   ```powershell
   .\gradlew.bat test --console=plain
   ```
-- 프론트엔드 타입 검사: `frontend` 디렉터리에서 `.\node_modules\.bin\tsc.cmd --noEmit` 실행 (리브랜딩·UI 개편 파일 오류 0건 확인, 기존 [TipTapWikiEditor.tsx](frontend/src/components/TipTapWikiEditor.tsx) 내 NodeView 타입 이슈 1건만 기존 잔존).
+- API E2E·보안 QA 시나리오: 백엔드 기동 후 IntelliJ HTTP Client로 [nexuswork-e2e-qa.http](qa/nexuswork-e2e-qa.http)를 순차 실행해 보안 헤더, Refresh Rotation/재사용 401, 이슈 보관 404, 약한 비밀번호 400, 서버 로그아웃 200을 검증합니다.
+- 프론트엔드 타입 검사 및 프로덕션 빌드: `frontend` 디렉터리에서 `npm run build` (`tsc -b && vite build`) 통과 확인 (`1818 modules transformed`, `TipTapWikiEditor.tsx` `TS2345` 해소 완료).
+- CI 자동화: [ci.yml](.github/workflows/ci.yml)을 통해 `main` 푸시 및 PR 시 백엔드 Gradle 테스트와 프론트엔드 프로덕션 빌드를 자동 검증합니다.

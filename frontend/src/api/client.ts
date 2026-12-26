@@ -30,7 +30,7 @@ export const apiClient = axios.create({
 
 let pendingRefresh: Promise<string | null> | null = null;
 
-const refreshAccessToken = async (): Promise<string | null> => {
+export const refreshAccessToken = async (): Promise<string | null> => {
   const refreshToken = tokenStorage.getRefreshToken();
   if (!refreshToken) {
     return null;

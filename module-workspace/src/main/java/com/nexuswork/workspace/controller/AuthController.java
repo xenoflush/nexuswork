@@ -4,6 +4,7 @@ import com.nexuswork.common.api.ApiResponse;
 import com.nexuswork.common.security.SecurityUtils;
 import com.nexuswork.workspace.dto.AuthResponse;
 import com.nexuswork.workspace.dto.AuthResponse.UserProfileResponse;
+import com.nexuswork.workspace.dto.ChangePasswordRequest;
 import com.nexuswork.workspace.dto.LoginRequest;
 import com.nexuswork.workspace.dto.RefreshTokenRequest;
 import com.nexuswork.workspace.dto.RegisterRequest;
@@ -12,6 +13,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -69,5 +71,28 @@ public class AuthController {
     @GetMapping("/me")
     public ApiResponse<UserProfileResponse> me() {
         return ApiResponse.ok(authService.getProfile(SecurityUtils.currentUserId()));
+    }
+
+    /**
+     * Date: 2026-12-26
+     * Author: JaeHwan
+     * Purpose: 현재 사용자의 리프레시 토큰을 서버에서 즉시 폐기하여 로그아웃한다.
+     */
+    @PostMapping("/logout")
+    public ApiResponse<Void> logout(@RequestBody(required = false) RefreshTokenRequest request) {
+        String refreshToken = request != null ? request.refreshToken() : null;
+        authService.logout(SecurityUtils.currentUserId(), refreshToken);
+        return ApiResponse.ok();
+    }
+
+    /**
+     * Date: 2026-12-26
+     * Author: JaeHwan
+     * Purpose: 현재 비밀번호를 검증하고 신규 비밀번호로 변경한다.
+     */
+    @PatchMapping("/password")
+    public ApiResponse<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        authService.changePassword(SecurityUtils.currentUserId(), request);
+        return ApiResponse.ok();
     }
 }

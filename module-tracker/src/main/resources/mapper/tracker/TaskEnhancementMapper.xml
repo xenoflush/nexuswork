@@ -81,12 +81,13 @@
         SELECT i.id AS issue_id,
                i.start_date,
                i.due_date,
-               (SELECT COUNT(*) FROM tracker_issue sub WHERE sub.parent_issue_id = i.id) AS subtask_total,
+               (SELECT COUNT(*) FROM tracker_issue sub WHERE sub.parent_issue_id = i.id AND sub.archived = FALSE) AS subtask_total,
                (SELECT COUNT(*)
                   FROM tracker_issue sub
                   INNER JOIN tracker_workflow_status sws
                     ON sws.id = sub.status_id
                  WHERE sub.parent_issue_id = i.id
+                   AND sub.archived = FALSE
                    AND sws.category = 'DONE') AS subtask_done,
                (SELECT COUNT(*) FROM tracker_issue_checklist chk WHERE chk.issue_id = i.id) AS checklist_total,
                (SELECT COUNT(*)
@@ -101,9 +102,11 @@
                     ON bws.id = blocker.status_id
                  WHERE rel.target_issue_id = i.id
                    AND rel.relation_type = 'BLOCKS'
+                   AND blocker.archived = FALSE
                    AND bws.category != 'DONE') AS open_blocker_count
           FROM tracker_issue i
          WHERE i.project_id = #{projectId}
+           AND i.archived = FALSE
     </select>
 
     <select id="selectLabelsByIssueIds" resultMap="IssueLabelMappingMap">
@@ -140,6 +143,7 @@
           LEFT OUTER JOIN nexus_user u
             ON u.id = sub.assignee_id
          WHERE sub.parent_issue_id = #{parentIssueId}
+           AND sub.archived = FALSE
          ORDER BY sub.rank_key ASC, sub.id ASC
     </select>
 
@@ -162,6 +166,7 @@
                 INNER JOIN tracker_workflow_status tws
                   ON tws.id = t.status_id
                WHERE rel.source_issue_id = #{issueId}
+                 AND t.archived = FALSE
               UNION ALL
               SELECT rel.id,
                      rel.relation_type,
@@ -178,6 +183,7 @@
                 INNER JOIN tracker_workflow_status sws
                   ON sws.id = s.status_id
                WHERE rel.target_issue_id = #{issueId}
+                 AND s.archived = FALSE
           ) rels
          ORDER BY rels.id DESC
     </select>
@@ -210,6 +216,7 @@
                     ON bws.id = blocker.status_id
                  WHERE rel.target_issue_id = i.id
                    AND rel.relation_type = 'BLOCKS'
+                   AND blocker.archived = FALSE
                    AND bws.category != 'DONE') AS open_blocker_count
           FROM tracker_issue i
           INNER JOIN tracker_project p
@@ -218,6 +225,7 @@
             ON ws.id = i.status_id
          WHERE i.workspace_id = #{workspaceId}
            AND i.assignee_id = #{userId}
+           AND i.archived = FALSE
            AND ws.category != 'DONE'
          ORDER BY CASE WHEN i.due_date IS NULL THEN 1 ELSE 0 END ASC,
                   i.due_date ASC,

@@ -5,6 +5,7 @@ import com.nexuswork.common.error.ErrorCode;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.util.Map;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -16,7 +17,7 @@ import org.springframework.web.client.RestClientException;
 /**
  * Date: 2026-11-17
  * Author: Antigravity
- * Purpose: Spring RestClient와 명시적 연결·읽기 타임아웃(3s/5s)으로 GitHub REST API v3을 안전하게 호출한다.
+ * Purpose: Spring RestClient와 명시적 연결·읽기 타임아웃(3s/5s) 및 저장소/브랜치 경로 검증으로 GitHub REST API v3을 안전하게 호출한다.
  */
 @Slf4j
 @Component
@@ -24,6 +25,8 @@ public class RestClientGithubApiClient implements GithubClientPort {
 
     private static final String GITHUB_API_BASE = "https://api.github.com";
     private static final String ACCEPT_HEADER = "application/vnd.github+json";
+    private static final Pattern REPO_FULL_NAME_PATTERN = Pattern.compile("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$");
+    private static final Pattern BRANCH_NAME_PATTERN = Pattern.compile("^[A-Za-z0-9._/-]+$");
 
     private final RestClient restClient;
 
@@ -52,16 +55,19 @@ public class RestClientGithubApiClient implements GithubClientPort {
      */
     @Override
     public String verifyRepositoryAndGetDefaultBranch(String accessToken, String repoFullName) {
+        String[] parts = splitAndValidateRepo(repoFullName);
+        String owner = parts[0];
+        String repo = parts[1];
         try {
-            JsonNode repo = restClient.get()
-                    .uri("/repos/{repo}", repoFullName)
+            JsonNode repoNode = restClient.get()
+                    .uri("/repos/{owner}/{repo}", owner, repo)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                     .retrieve()
                     .body(JsonNode.class);
-            if (repo == null) {
+            if (repoNode == null) {
                 throw new BusinessException(ErrorCode.GITHUB_API_ERROR, "GitHub 저장소 응답이 비어 있습니다.");
             }
-            return repo.path("default_branch").asText("main");
+            return repoNode.path("default_branch").asText("main");
         } catch (RestClientException ex) {
             log.warn("GitHub repository verify failed: repo={}, reason={}", repoFullName, ex.getMessage());
             throw new BusinessException(ErrorCode.GITHUB_API_ERROR, "GitHub 저장소 조회에 실패했습니다: " + repoFullName);
@@ -75,9 +81,18 @@ public class RestClientGithubApiClient implements GithubClientPort {
      */
     @Override
     public String createBranch(String accessToken, String repoFullName, String baseBranch, String newBranchName) {
+        String[] parts = splitAndValidateRepo(repoFullName);
+        String owner = parts[0];
+        String repo = parts[1];
+        validateBranchName(baseBranch);
+        validateBranchName(newBranchName);
+        String[] baseSegments = baseBranch.split("/");
         try {
             JsonNode refNode = restClient.get()
-                    .uri("/repos/{repo}/git/ref/heads/{branch}", repoFullName, baseBranch)
+                    .uri(builder -> builder
+                            .path("/repos/{owner}/{repo}/git/ref/heads")
+                            .pathSegment(baseSegments)
+                            .build(owner, repo))
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                     .retrieve()
                     .body(JsonNode.class);
@@ -88,14 +103,14 @@ public class RestClientGithubApiClient implements GithubClientPort {
             }
 
             restClient.post()
-                    .uri("/repos/{repo}/git/refs", repoFullName)
+                    .uri("/repos/{owner}/{repo}/git/refs", owner, repo)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of("ref", "refs/heads/" + newBranchName, "sha", baseSha))
                     .retrieve()
                     .toBodilessEntity();
 
-            return "https://github.com/" + repoFullName + "/tree/" + newBranchName;
+            return "https://github.com/" + owner + "/" + repo + "/tree/" + newBranchName;
         } catch (RestClientException ex) {
             log.warn("GitHub branch creation failed: repo={}, branch={}, reason={}",
                     repoFullName, newBranchName, ex.getMessage());
@@ -110,9 +125,15 @@ public class RestClientGithubApiClient implements GithubClientPort {
      */
     @Override
     public Long postPullRequestComment(String accessToken, String repoFullName, int prNumber, String body) {
+        String[] parts = splitAndValidateRepo(repoFullName);
+        String owner = parts[0];
+        String repo = parts[1];
+        if (prNumber <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "유효하지 않은 Pull Request 번호입니다.");
+        }
         try {
             JsonNode response = restClient.post()
-                    .uri("/repos/{repo}/issues/{prNumber}/comments", repoFullName, prNumber)
+                    .uri("/repos/{owner}/{repo}/issues/{prNumber}/comments", owner, repo, prNumber)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of("body", body))
@@ -123,6 +144,29 @@ public class RestClientGithubApiClient implements GithubClientPort {
             log.warn("GitHub PR comment failed: repo={}, prNumber={}, reason={}",
                     repoFullName, prNumber, ex.getMessage());
             throw new BusinessException(ErrorCode.GITHUB_API_ERROR, "GitHub PR 코멘트 등록에 실패했습니다.");
+        }
+    }
+
+    private String[] splitAndValidateRepo(String repoFullName) {
+        if (repoFullName == null
+                || !REPO_FULL_NAME_PATTERN.matcher(repoFullName).matches()
+                || repoFullName.contains("..")) {
+            log.warn("Rejected invalid GitHub repository path: repo={}", repoFullName);
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "유효하지 않은 GitHub 저장소 형식입니다(owner/repo).");
+        }
+        return repoFullName.split("/", 2);
+    }
+
+    private void validateBranchName(String branchName) {
+        if (branchName == null
+                || branchName.isBlank()
+                || branchName.startsWith("/")
+                || branchName.startsWith("-")
+                || branchName.endsWith("/")
+                || branchName.contains("..")
+                || !BRANCH_NAME_PATTERN.matcher(branchName).matches()) {
+            log.warn("Rejected invalid GitHub branch name: branch={}", branchName);
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "유효하지 않은 GitHub 브랜치명입니다.");
         }
     }
 }

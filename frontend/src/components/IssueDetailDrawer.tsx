@@ -715,6 +715,29 @@ export const IssueDetailDrawer: React.FC<IssueDetailDrawerProps> = ({
                 </option>
               ))}
             </select>
+            {(currentUserId === issue.reporterId || currentUserRole === 'ADMIN') && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const confirmed = window.confirm(`${issue.issueKey} 이슈를 보관(삭제)하시겠습니까?`);
+                  if (!confirmed) {
+                    return;
+                  }
+                  try {
+                    setErrorMsg(null);
+                    await nexusApi.archiveIssue(workspaceId, issue.projectId, issue.id);
+                    onIssueUpdated();
+                    onClose();
+                  } catch (err) {
+                    setErrorMsg(extractErrorMessage(err));
+                  }
+                }}
+                className="p-1.5 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition"
+                title="이슈 보관(삭제)"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setWideMode((prev) => !prev)}

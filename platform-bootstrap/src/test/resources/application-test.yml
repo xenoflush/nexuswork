@@ -17,3 +17,5 @@ nexuswork:
     master-key: test-only-nexuswork-crypto-master-key-for-automated-suite
   storage:
     local-dir: ./build/test-attachments
+  rate-limit:
+    enabled: false

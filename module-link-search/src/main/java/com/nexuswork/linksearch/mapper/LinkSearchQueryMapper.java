@@ -38,6 +38,7 @@ public interface LinkSearchQueryMapper {
 
     List<ActivityLogResponse> selectRecentActivities(
             @Param("workspaceId") Long workspaceId,
+            @Param("userId") Long userId,
             @Param("limit") int limit
     );
 }

@@ -106,6 +106,7 @@
         /* IssueMapper.selectProjectIssues */
         <include refid="issueSelectColumns"/>
          WHERE i.project_id = #{projectId}
+           AND i.archived = FALSE
         <if test="backlogOnly">
            AND i.sprint_id IS NULL
         </if>
@@ -133,12 +134,14 @@
         /* IssueMapper.selectIssueSummaryById */
         <include refid="issueSelectColumns"/>
          WHERE i.id = #{issueId}
+           AND i.archived = FALSE
     </select>
 
     <select id="selectIssuesByKeysInWorkspace" resultMap="IssueSummaryMap">
         /* IssueMapper.selectIssuesByKeysInWorkspace */
         <include refid="issueSelectColumns"/>
          WHERE i.workspace_id = #{workspaceId}
+           AND i.archived = FALSE
            AND i.issue_key IN
         <foreach collection="issueKeys" item="key" open="(" separator="," close=")">
             #{key}

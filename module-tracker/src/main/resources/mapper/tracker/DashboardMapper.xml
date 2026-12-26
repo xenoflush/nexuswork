@@ -75,12 +75,13 @@
                i.start_date,
                i.due_date,
                i.story_points,
-               (SELECT COUNT(*) FROM tracker_issue sub WHERE sub.parent_issue_id = i.id) AS subtask_total,
+               (SELECT COUNT(*) FROM tracker_issue sub WHERE sub.parent_issue_id = i.id AND sub.archived = FALSE) AS subtask_total,
                (SELECT COUNT(*)
                   FROM tracker_issue sub
                   INNER JOIN tracker_workflow_status sws
                     ON sws.id = sub.status_id
                  WHERE sub.parent_issue_id = i.id
+                   AND sub.archived = FALSE
                    AND sws.category = 'DONE') AS subtask_done,
                (SELECT COUNT(*) FROM tracker_issue_checklist chk WHERE chk.issue_id = i.id) AS checklist_total,
                (SELECT COUNT(*)
@@ -95,6 +96,7 @@
                     ON bws.id = blocker.status_id
                  WHERE rel.target_issue_id = i.id
                    AND rel.relation_type = 'BLOCKS'
+                   AND blocker.archived = FALSE
                    AND bws.category != 'DONE') AS open_blocker_count,
                (SELECT COUNT(*)
                   FROM tracker_issue_comment c
@@ -120,6 +122,7 @@
           LEFT OUTER JOIN nexus_user asg
             ON asg.id = i.assignee_id
          WHERE i.workspace_id = #{workspaceId}
+           AND i.archived = FALSE
         <if test="projectId != null">
            AND i.project_id = #{projectId}
         </if>

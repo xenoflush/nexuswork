@@ -1,0 +1,158 @@
+### NexusWork E2E & Security QA Scenarios (IntelliJ HTTP Client)
+@baseUrl = http://localhost:8080/api/v1
+@aliceEmail = alice@nexuswork.local
+@alicePassword = nexus1234!
+@bobEmail = bob@nexuswork.local
+
+### 1. Health check & Security headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy)
+GET http://localhost:8080/actuator/health
+
+> {%
+  client.test("Health 200 and security headers", function () {
+    client.assert(response.status === 200, "Expected 200 OK");
+    client.assert(response.headers.valueOf("X-Content-Type-Options") === "nosniff", "Missing nosniff");
+    client.assert(response.headers.valueOf("X-Frame-Options") === "DENY", "Missing DENY");
+  });
+%}
+
+### 2. Alice Login (ADMIN)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{aliceEmail}}",
+  "password": "{{alicePassword}}"
+}
+
+> {%
+  client.global.set("aliceToken", response.body.data.accessToken);
+  client.global.set("aliceRefresh", response.body.data.refreshToken);
+  client.global.set("aliceUserId", response.body.data.user.id);
+%}
+
+### 3. Refresh Token Rotation
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{aliceRefresh}}"
+}
+
+> {%
+  client.test("Rotation issues new pair", function () {
+    client.assert(response.status === 200, "Expected 200");
+    client.assert(response.body.data.refreshToken !== client.global.get("aliceRefresh"), "Refresh token must rotate");
+    client.global.set("aliceToken", response.body.data.accessToken);
+    client.global.set("aliceRefresh2", response.body.data.refreshToken);
+  });
+%}
+
+### 4. Reused Old Refresh Token -> Expect 401 (Revokes active session too)
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{aliceRefresh}}"
+}
+
+> {%
+  client.test("Reuse must return 401", function () {
+    client.assert(response.status === 401, "Expected 401 on reused refresh token");
+  });
+%}
+
+### 5. Re-login Alice for Workspace QA
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{aliceEmail}}",
+  "password": "{{alicePassword}}"
+}
+
+> {%
+  client.global.set("aliceToken", response.body.data.accessToken);
+  client.global.set("aliceRefresh", response.body.data.refreshToken);
+%}
+
+### 6. List Workspaces
+GET {{baseUrl}}/workspaces
+Authorization: Bearer {{aliceToken}}
+
+> {%
+  client.global.set("workspaceId", response.body.data[0].id);
+%}
+
+### 7. Dashboard & WBS Gantt Check
+GET {{baseUrl}}/workspaces/{{workspaceId}}/dashboard
+Authorization: Bearer {{aliceToken}}
+
+### 8. List Projects
+GET {{baseUrl}}/workspaces/{{workspaceId}}/projects
+Authorization: Bearer {{aliceToken}}
+
+> {%
+  client.global.set("projectId", response.body.data[0].id);
+%}
+
+### 9. Create & Archive Issue (Soft Delete)
+POST {{baseUrl}}/workspaces/{{workspaceId}}/projects/{{projectId}}/issues
+Authorization: Bearer {{aliceToken}}
+Content-Type: application/json
+
+{
+  "title": "QA 검증용 임시 작업",
+  "descriptionText": "보관 처리 후 목록에서 제외되는지 검증합니다.",
+  "issueType": "TASK",
+  "priority": "MEDIUM"
+}
+
+> {%
+  client.global.set("qaIssueId", response.body.data.id);
+  client.global.set("qaIssueKey", response.body.data.issueKey);
+%}
+
+### 10. Archive Created Issue
+DELETE {{baseUrl}}/workspaces/{{workspaceId}}/projects/{{projectId}}/issues/{{qaIssueId}}
+Authorization: Bearer {{aliceToken}}
+
+### 11. Archived Issue Lookup -> Expect 404
+GET {{baseUrl}}/workspaces/{{workspaceId}}/issues/by-key/{{qaIssueKey}}
+Authorization: Bearer {{aliceToken}}
+
+> {%
+  client.test("Archived issue returns 404", function () {
+    client.assert(response.status === 404, "Expected 404");
+  });
+%}
+
+### 12. Bob Login (MEMBER) & Invalid Password Policy Registration -> Expect 400
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "weak-pass-qa@nexuswork.local",
+  "password": "12345678",
+  "displayName": "WeakPass"
+}
+
+> {%
+  client.test("Numeric-only password rejected", function () {
+    client.assert(response.status === 400, "Expected 400");
+  });
+%}
+
+### 13. Server Logout (Revokes Refresh Token)
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{aliceToken}}
+Content-Type: application/json
+
+{
+  "refreshToken": "{{aliceRefresh}}"
+}
+
+> {%
+  client.test("Logout returns 200", function () {
+    client.assert(response.status === 200, "Expected 200");
+  });
+%}

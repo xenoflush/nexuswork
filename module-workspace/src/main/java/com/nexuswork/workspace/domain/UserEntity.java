@@ -47,7 +47,16 @@ public class UserEntity extends BaseTimeEntity {
         this.email = email;
         this.passwordHash = passwordHash;
         this.displayName = displayName;
-        this.avatarColor = avatarColor != null ? avatarColor : "#2563EB";
+        this.avatarColor = avatarColor != null ? avatarColor : "#4F46E5";
         this.active = active;
+    }
+
+    /**
+     * Date: 2026-12-26
+     * Author: JaeHwan
+     * Purpose: 비밀번호 변경 시 새 BCrypt 해시 값으로 교체한다.
+     */
+    public void changePasswordHash(String newPasswordHash) {
+        passwordHash = newPasswordHash;
     }
 }

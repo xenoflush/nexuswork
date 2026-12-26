@@ -9,6 +9,7 @@ import {
   CheckSquare,
   GitBranch,
   Kanban,
+  KeyRound,
   Layers,
   LayoutDashboard,
   ListFilter,
@@ -17,6 +18,7 @@ import {
   Menu,
   Plus,
   Search,
+  Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -38,6 +40,7 @@ import type {
   IssueType,
   NotificationItem,
   UserProfile,
+  WorkspaceRole,
 } from '../types/nexus';
 
 type ActiveTab =
@@ -82,9 +85,16 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({ user, onLogout }
   const [projectFormError, setProjectFormError] = useState<string | null>(null);
 
   const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<WorkspaceRole>('MEMBER');
   const [showInvite, setShowInvite] = useState(false);
   const [inviteFormError, setInviteFormError] = useState<string | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
+
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [passwordFormError, setPasswordFormError] = useState<string | null>(null);
+  const [passwordUpdating, setPasswordUpdating] = useState(false);
 
   const [showCreateIssueModal, setShowCreateIssueModal] = useState(false);
   const [createProjId, setCreateProjId] = useState<number>(0);
@@ -509,14 +519,29 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({ user, onLogout }
             <div className="text-[10px] text-slate-400 truncate">{user.email}</div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onLogout}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 shrink-0 transition"
-          title="로그아웃"
-        >
-          <LogOut className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setPasswordFormError(null);
+              setCurrentPassword('');
+              setNewPassword('');
+              setShowPasswordModal(true);
+            }}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-300 hover:bg-slate-800 transition"
+            title="비밀번호 변경"
+          >
+            <KeyRound className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+            title="로그아웃"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -819,37 +844,141 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({ user, onLogout }
         </form>
       )}
 
-      {showInvite && workspaceId > 0 && (
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            try {
-              setInviteFormError(null);
-              await nexusApi.addMember(workspaceId, inviteEmail.trim(), 'MEMBER');
-              setInviteEmail('');
-              setShowInvite(false);
-              void queryClient.invalidateQueries({ queryKey: ['members', workspaceId] });
-            } catch (err) {
-              setInviteFormError(extractErrorMessage(err));
-            }
-          }}
-          className="bg-slate-200 border-b border-slate-300 px-6 py-2.5 flex flex-wrap items-center gap-2 text-xs"
-        >
-          <span className="font-semibold text-slate-700">워크스페이스 멤버 초대 (MEMBER):</span>
-          <input
-            type="email"
-            value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
-            placeholder="가입된 사용자 이메일"
-            required
-            className="w-64 border border-slate-300 rounded px-2.5 py-1 bg-white"
-          />
-          <button type="submit" className="px-3 py-1 rounded bg-slate-800 text-white font-medium">
-            초대
-          </button>
-          {inviteFormError && <span className="text-red-600 font-medium">{inviteFormError}</span>}
-        </form>
-      )}
+      {showInvite && workspaceId > 0 && (() => {
+        const currentRole = membersQuery.data?.find((m) => m.userId === user.id)?.role;
+        const isAdmin = currentRole === 'ADMIN';
+        return (
+          <div className="bg-white border-b border-slate-200 px-6 py-4 space-y-3 text-xs shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-slate-800">
+                워크스페이스 멤버 관리 ({(membersQuery.data ?? []).length}명)
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowInvite(false)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {isAdmin && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    setInviteFormError(null);
+                    await nexusApi.addMember(workspaceId, inviteEmail.trim(), inviteRole);
+                    setInviteEmail('');
+                    void queryClient.invalidateQueries({ queryKey: ['members', workspaceId] });
+                  } catch (err) {
+                    setInviteFormError(extractErrorMessage(err));
+                  }
+                }}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <input
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="가입된 사용자 이메일"
+                  required
+                  className="w-64 border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white outline-none focus:border-indigo-500"
+                />
+                <select
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as WorkspaceRole)}
+                  className="border border-slate-300 rounded-lg px-2 py-1.5 bg-white"
+                >
+                  <option value="ADMIN">ADMIN</option>
+                  <option value="MEMBER">MEMBER</option>
+                  <option value="VIEWER">VIEWER</option>
+                </select>
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
+                >
+                  멤버 초대
+                </button>
+              </form>
+            )}
+            {inviteFormError && (
+              <div className="p-2 rounded bg-rose-50 border border-rose-200 text-rose-700 font-medium">
+                {inviteFormError}
+              </div>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
+              {(membersQuery.data ?? []).map((member) => (
+                <div
+                  key={member.userId}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-6 h-6 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: member.avatarColor }}
+                    >
+                      {member.displayName.slice(0, 1)}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-800 truncate">{member.displayName}</div>
+                      <div className="text-[10px] text-slate-500 truncate">{member.email}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isAdmin ? (
+                      <>
+                        <select
+                          value={member.role}
+                          onChange={async (e) => {
+                            try {
+                              setInviteFormError(null);
+                              await nexusApi.updateMemberRole(
+                                workspaceId,
+                                member.userId,
+                                e.target.value as WorkspaceRole
+                              );
+                              void queryClient.invalidateQueries({ queryKey: ['members', workspaceId] });
+                              void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+                            } catch (err) {
+                              setInviteFormError(extractErrorMessage(err));
+                            }
+                          }}
+                          className="text-[11px] border border-slate-300 rounded px-1.5 py-0.5 bg-white"
+                        >
+                          <option value="ADMIN">ADMIN</option>
+                          <option value="MEMBER">MEMBER</option>
+                          <option value="VIEWER">VIEWER</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              setInviteFormError(null);
+                              await nexusApi.removeMember(workspaceId, member.userId);
+                              void queryClient.invalidateQueries({ queryKey: ['members', workspaceId] });
+                              void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+                            } catch (err) {
+                              setInviteFormError(extractErrorMessage(err));
+                            }
+                          }}
+                          className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          title="멤버 제거"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold text-[10px]">
+                        {member.role}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       <main className="flex-1 p-5 max-w-[1640px] w-full mx-auto">
         {workspacesQuery.isLoading && (
@@ -1292,6 +1421,89 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({ user, onLogout }
           >
             이슈 바로 열기 →
           </button>
+        </div>
+      )}
+
+      {showPasswordModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => setShowPasswordModal(false)}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                setPasswordUpdating(true);
+                setPasswordFormError(null);
+                await nexusApi.changePassword(currentPassword, newPassword);
+                setShowPasswordModal(false);
+                onLogout();
+              } catch (err) {
+                setPasswordFormError(extractErrorMessage(err));
+              } finally {
+                setPasswordUpdating(false);
+              }
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h2 className="text-sm font-bold text-slate-900">비밀번호 변경</h2>
+              <button
+                type="button"
+                onClick={() => setShowPasswordModal(false)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-slate-500 leading-relaxed">
+              비밀번호를 변경하면 보안을 위해 모든 기존 세션이 만료되며 다시 로그인해야 합니다.
+            </p>
+            {passwordFormError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">
+                {passwordFormError}
+              </div>
+            )}
+            <div className="space-y-1">
+              <label className="block font-semibold text-slate-700">현재 비밀번호</label>
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-indigo-500"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="block font-semibold text-slate-700">새 비밀번호 (영문+숫자 8~64자)</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                maxLength={64}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-indigo-500"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowPasswordModal(false)}
+                className="px-3.5 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                disabled={passwordUpdating}
+                className="px-3.5 py-2 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold disabled:opacity-50"
+              >
+                {passwordUpdating ? '변경 중...' : '변경 후 재로그인'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

@@ -34,6 +34,13 @@ nexuswork:
     master-key: ${NEXUS_CRYPTO_KEY}
   storage:
     local-dir: ./data/attachments
+  cors:
+    allowed-origins: ${NEXUS_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  openapi:
+    enabled: ${NEXUS_OPENAPI_ENABLED:true}
+  rate-limit:
+    enabled: ${NEXUS_RATE_LIMIT_ENABLED:true}
+    auth-per-minute: ${NEXUS_RATE_LIMIT_AUTH_PER_MINUTE:30}
 
 springdoc:
   swagger-ui:

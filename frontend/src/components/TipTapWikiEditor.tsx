@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor } from '@tiptap/react';
+import type { NodeViewProps } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import LinkExtension from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -37,11 +38,10 @@ const IssueEmbedContext = createContext<IssueEmbedContextValue>({
   onOpenIssue: () => {},
 });
 
-const WorkIssueEmbedNodeView: React.FC<{
-  node: { attrs: { issueKey?: string; title?: string } };
-}> = ({ node }) => {
+const WorkIssueEmbedNodeView: React.FC<NodeViewProps> = ({ node }) => {
   const { issueMap, onOpenIssue } = useContext(IssueEmbedContext);
-  const issueKey = (node.attrs.issueKey ?? '').toUpperCase();
+  const attrs = node.attrs as { issueKey?: string; title?: string };
+  const issueKey = (attrs.issueKey ?? '').toUpperCase();
   const liveIssue = issueMap[issueKey];
 
   return (

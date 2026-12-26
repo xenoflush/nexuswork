@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -60,6 +61,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @RequiredArgsConstructor
 public class GithubService {
+
+    private static final Pattern REPO_FULL_NAME_PATTERN = Pattern.compile("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$");
 
     private final GithubIntegrationRepository integrationRepository;
     private final GithubRepoBindingRepository bindingRepository;
@@ -135,6 +138,9 @@ public class GithubService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "프로젝트를 찾을 수 없습니다."));
 
         String normalizedRepo = request.repoFullName().trim();
+        if (!REPO_FULL_NAME_PATTERN.matcher(normalizedRepo).matches() || normalizedRepo.contains("..")) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "유효하지 않은 GitHub 저장소 형식입니다(owner/repo).");
+        }
         if (bindingRepository.existsByWorkspaceIdAndProjectIdAndRepoFullNameIgnoreCase(
                 workspaceId, project.getId(), normalizedRepo)) {
             throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "이미 바인딩된 저장소입니다: " + normalizedRepo);

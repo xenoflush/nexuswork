@@ -40,6 +40,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class AttachmentService {
 
     private static final long MAX_FILE_SIZE_BYTES = 10L * 1024L * 1024L;
+    private static final long MAX_WORKSPACE_STORAGE_BYTES = 500L * 1024L * 1024L;
     private static final long MAX_ISSUE_ATTACHMENTS = 5L;
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
             "png", "jpg", "jpeg", "gif", "webp", "pdf", "txt", "md", "csv", "json", "zip", "docx", "xlsx", "pptx"
@@ -84,6 +85,15 @@ public class AttachmentService {
             log.warn("Rejected disallowed file upload extension: ext={}", extension);
             throw new BusinessException(ErrorCode.INVALID_FILE, "허용되지 않은 파일 확장자입니다: " + extension);
         }
+
+        long usedBytes = attachmentRepository.sumFileSizeByWorkspaceId(workspaceId);
+        if (usedBytes + file.getSize() > MAX_WORKSPACE_STORAGE_BYTES) {
+            log.warn("Rejected attachment upload exceeding workspace quota: workspaceId={}, used={}, incoming={}",
+                    workspaceId, usedBytes, file.getSize());
+            throw new BusinessException(ErrorCode.INVALID_FILE, "워크스페이스 첨부파일 저장 용량(500MB)을 초과했습니다.");
+        }
+
+        validateMagicBytes(file, extension);
 
         String storageKey = workspaceId + "/" + UUID.randomUUID() + "." + extension;
         try (InputStream stream = file.getInputStream()) {
@@ -171,7 +181,7 @@ public class AttachmentService {
      */
     @Transactional
     public void deleteAttachment(Long workspaceId, Long attachmentId, Long actorId) {
-        accessControlPort.requireWorkspaceRole(workspaceId, actorId, WorkspaceRole.MEMBER);
+        WorkspaceRole role = accessControlPort.requireWorkspaceRole(workspaceId, actorId, WorkspaceRole.MEMBER);
         AttachmentEntity attachment = attachmentRepository.findByIdAndWorkspaceId(attachmentId, workspaceId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "첨부파일을 찾을 수 없습니다."));
 
@@ -182,6 +192,11 @@ public class AttachmentService {
                 actorId,
                 PagePermissionType.EDIT
         );
+        if (!attachment.getUploadedBy().equals(actorId) && role != WorkspaceRole.ADMIN) {
+            log.warn("Attachment delete denied (not uploader or ADMIN): workspaceId={}, attachmentId={}, actorId={}",
+                    workspaceId, attachmentId, actorId);
+            throw new BusinessException(ErrorCode.FORBIDDEN, "업로더 본인 또는 ADMIN만 첨부파일을 삭제할 수 있습니다.");
+        }
 
         String storageKey = attachment.getStorageKey();
         attachmentRepository.delete(attachment);
@@ -193,6 +208,7 @@ public class AttachmentService {
 
     private void enforceIssueAttachmentLimit(Long workspaceId, Long issueId) {
         issueRepository.findByIdAndWorkspaceIdForUpdate(issueId, workspaceId)
+                .filter(i -> !i.isArchived())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "대상 이슈를 찾을 수 없습니다."));
 
         long existingCount = attachmentRepository.countByWorkspaceIdAndEntityTypeAndEntityId(
@@ -252,7 +268,7 @@ public class AttachmentService {
     ) {
         if (entityType == EntityType.ISSUE) {
             issueRepository.findById(entityId)
-                    .filter(i -> i.getWorkspaceId().equals(workspaceId))
+                    .filter(i -> i.getWorkspaceId().equals(workspaceId) && !i.isArchived())
                     .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "대상 이슈를 찾을 수 없습니다."));
             return;
         }
@@ -261,6 +277,47 @@ public class AttachmentService {
         pageService.requirePagePermission(entityId, actorId, PagePermissionType.VIEW);
         if (requiredPagePerm == PagePermissionType.EDIT) {
             pageService.requirePagePermission(entityId, actorId, PagePermissionType.EDIT);
+        }
+    }
+
+    private void validateMagicBytes(MultipartFile file, String extension) {
+        byte[] header = new byte[12];
+        int bytesRead;
+        try (InputStream stream = file.getInputStream()) {
+            bytesRead = stream.read(header);
+        } catch (IOException ex) {
+            throw new BusinessException(ErrorCode.INVALID_FILE, "파일 시그니처를 읽을 수 없습니다.");
+        }
+
+        boolean valid = switch (extension) {
+            case "png" -> bytesRead >= 8
+                    && (header[0] & 0xFF) == 0x89 && header[1] == 0x50
+                    && header[2] == 0x4E && header[3] == 0x47
+                    && header[4] == 0x0D && header[5] == 0x0A
+                    && header[6] == 0x1A && header[7] == 0x0A;
+            case "jpg", "jpeg" -> bytesRead >= 3
+                    && (header[0] & 0xFF) == 0xFF
+                    && (header[1] & 0xFF) == 0xD8
+                    && (header[2] & 0xFF) == 0xFF;
+            case "gif" -> bytesRead >= 6
+                    && header[0] == 'G' && header[1] == 'I' && header[2] == 'F'
+                    && header[3] == '8' && (header[4] == '7' || header[4] == '9') && header[5] == 'a';
+            case "webp" -> bytesRead >= 12
+                    && header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+                    && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P';
+            case "pdf" -> bytesRead >= 5
+                    && header[0] == '%' && header[1] == 'P' && header[2] == 'D' && header[3] == 'F' && header[4] == '-';
+            case "zip", "docx", "xlsx", "pptx" -> bytesRead >= 4
+                    && header[0] == 'P' && header[1] == 'K'
+                    && ((header[2] == 0x03 && header[3] == 0x04)
+                        || (header[2] == 0x05 && header[3] == 0x06)
+                        || (header[2] == 0x07 && header[3] == 0x08));
+            default -> true;
+        };
+
+        if (!valid) {
+            log.warn("Rejected file with mismatched magic bytes: ext={}", extension);
+            throw new BusinessException(ErrorCode.INVALID_FILE, "파일 내용이 확장자(" + extension + ") 형식과 일치하지 않습니다.");
         }
     }
 

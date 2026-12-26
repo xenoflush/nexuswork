@@ -481,6 +481,16 @@ public class PageService {
         }
     }
 
+    /**
+     * Date: 2026-12-26
+     * Author: JaeHwan
+     * Purpose: 예외를 발생시키지 않고 상속 ACL 기준 페이지 접근 가능 여부를 반환한다(SSE 필터링 전용).
+     */
+    @Transactional(readOnly = true)
+    public boolean canAccessPage(Long pageId, Long userId, PagePermissionType permissionType) {
+        return pageQueryMapper.countBlockedAncestors(pageId, userId, permissionType) == 0;
+    }
+
     private void insertClosureRowsForNewPage(Long newPageId, Long parentId) {
         List<PageClosureEntity> closures = new ArrayList<>();
         closures.add(new PageClosureEntity(newPageId, newPageId, 0));

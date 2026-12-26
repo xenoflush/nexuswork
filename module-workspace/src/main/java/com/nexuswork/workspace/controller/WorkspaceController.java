@@ -12,6 +12,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -95,5 +96,19 @@ public class WorkspaceController {
                 targetUserId,
                 request.role()
         ));
+    }
+
+    /**
+     * Date: 2026-12-26
+     * Author: JaeHwan
+     * Purpose: 워크스페이스에서 특정 멤버를 제거한다.
+     */
+    @DeleteMapping("/{workspaceId}/members/{targetUserId}")
+    public ApiResponse<Void> removeMember(
+            @PathVariable Long workspaceId,
+            @PathVariable Long targetUserId
+    ) {
+        workspaceService.removeMember(workspaceId, SecurityUtils.currentUserId(), targetUserId);
+        return ApiResponse.ok();
     }
 }

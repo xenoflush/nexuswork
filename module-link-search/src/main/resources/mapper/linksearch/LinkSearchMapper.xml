@@ -113,6 +113,7 @@
                 INNER JOIN tracker_workflow_status ws
                   ON ws.id = i.status_id
                WHERE i.workspace_id = #{workspaceId}
+                 AND i.archived = FALSE
                  AND (
                      LOWER(i.issue_key) LIKE LOWER(CONCAT('%', #{escapedKeyword}, '%')) ESCAPE '\'
                      OR LOWER(i.title) LIKE LOWER(CONCAT('%', #{escapedKeyword}, '%')) ESCAPE '\'
@@ -192,6 +193,27 @@
                l.created_at
           FROM audit_activity_log l
          WHERE l.workspace_id = #{workspaceId}
+           AND (
+               l.entity_type != 'PAGE'
+               OR NOT EXISTS (
+                   SELECT 1
+                     FROM wiki_page_closure c
+                    WHERE c.descendant_id = l.entity_id
+                      AND EXISTS (
+                          SELECT 1
+                            FROM wiki_page_permission p1
+                           WHERE p1.page_id = c.ancestor_id
+                             AND p1.permission_type = 'VIEW'
+                      )
+                      AND NOT EXISTS (
+                          SELECT 1
+                            FROM wiki_page_permission p2
+                           WHERE p2.page_id = c.ancestor_id
+                             AND p2.permission_type = 'VIEW'
+                             AND p2.user_id = #{userId}
+                      )
+               )
+           )
          ORDER BY l.id DESC
          LIMIT #{limit}
     </select>

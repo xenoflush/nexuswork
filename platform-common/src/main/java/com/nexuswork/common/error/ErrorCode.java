@@ -29,6 +29,7 @@ public enum ErrorCode {
     INVALID_FILE(HttpStatus.BAD_REQUEST, "FILE_400", "허용되지 않은 파일 형식이거나 용량을 초과했습니다."),
     GITHUB_SIGNATURE_INVALID(HttpStatus.UNAUTHORIZED, "GITHUB_401_SIG", "GitHub Webhook 서명 검증에 실패했습니다."),
     GITHUB_API_ERROR(HttpStatus.BAD_GATEWAY, "GITHUB_502_API", "GitHub API 연동 호출에 실패했습니다."),
+    TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "COMMON_429", "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "서버 내부 오류가 발생했습니다.");
 
     private final HttpStatus status;

@@ -10,6 +10,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.Instant;
 import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -83,6 +84,12 @@ public class IssueEntity extends BaseTimeEntity {
 
     @Column(name = "rank_key", nullable = false, length = 128)
     private String rankKey;
+
+    @Column(nullable = false)
+    private boolean archived;
+
+    @Column(name = "archived_at")
+    private Instant archivedAt;
 
     @Version
     private long version;
@@ -212,5 +219,15 @@ public class IssueEntity extends BaseTimeEntity {
      */
     public void reassignSprint(Long targetSprintId) {
         sprintId = targetSprintId;
+    }
+
+    /**
+     * Date: 2026-12-26
+     * Author: JaeHwan
+     * Purpose: 이슈를 소프트 삭제(보관) 상태로 전환하고 보관 시각을 기록한다.
+     */
+    public void archive() {
+        archived = true;
+        archivedAt = Instant.now();
     }
 }

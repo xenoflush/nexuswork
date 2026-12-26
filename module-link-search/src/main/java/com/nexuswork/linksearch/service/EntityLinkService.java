@@ -353,7 +353,7 @@ public class EntityLinkService {
     public List<BacklinkPageResponse> getIssueBacklinks(Long workspaceId, Long issueId, Long actorId) {
         accessControlPort.requireWorkspaceRole(workspaceId, actorId, WorkspaceRole.VIEWER);
         issueRepository.findById(issueId)
-                .filter(i -> i.getWorkspaceId().equals(workspaceId))
+                .filter(i -> i.getWorkspaceId().equals(workspaceId) && !i.isArchived())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "이슈를 찾을 수 없습니다."));
 
         return linkSearchQueryMapper.selectBacklinkPagesForIssue(workspaceId, issueId, actorId);
@@ -395,7 +395,7 @@ public class EntityLinkService {
     public List<ActivityLogResponse> listRecentActivities(Long workspaceId, Long actorId, Integer limit) {
         accessControlPort.requireWorkspaceRole(workspaceId, actorId, WorkspaceRole.VIEWER);
         int safeLimit = (limit == null || limit <= 0) ? 30 : Math.min(limit, 100);
-        return linkSearchQueryMapper.selectRecentActivities(workspaceId, safeLimit);
+        return linkSearchQueryMapper.selectRecentActivities(workspaceId, actorId, safeLimit);
     }
 
     private void validateEntityAccess(
@@ -407,7 +407,7 @@ public class EntityLinkService {
     ) {
         if (entityType == EntityType.ISSUE) {
             issueRepository.findById(entityId)
-                    .filter(i -> i.getWorkspaceId().equals(workspaceId))
+                    .filter(i -> i.getWorkspaceId().equals(workspaceId) && !i.isArchived())
                     .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "이슈를 찾을 수 없습니다."));
             return;
         }
@@ -437,7 +437,7 @@ public class EntityLinkService {
                 .detail(detail)
                 .build());
 
-        presenceService.publishActivity(workspaceId, new ActivityLogResponse(
+        ActivityLogResponse response = new ActivityLogResponse(
                 saved.getId(),
                 saved.getActorId(),
                 saved.getActorName(),
@@ -447,6 +447,16 @@ public class EntityLinkService {
                 saved.getActionType(),
                 saved.getDetail(),
                 saved.getCreatedAt()
-        ));
+        );
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            presenceService.publishActivity(workspaceId, response);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                presenceService.publishActivity(workspaceId, response);
+            }
+        });
     }
 }

@@ -1,16 +1,21 @@
 package com.nexuswork.github.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexuswork.common.event.IssueCommentCreatedEvent;
 import com.nexuswork.common.security.AesGcmCryptoService;
 import com.nexuswork.github.client.GithubClientPort;
 import com.nexuswork.github.domain.GithubIntegrationEntity;
 import com.nexuswork.github.domain.GithubRepoBindingEntity;
+import com.nexuswork.github.domain.GithubSyncOutboxEntity;
 import com.nexuswork.github.dto.GithubDtos.PullRequestResponse;
 import com.nexuswork.github.mapper.GithubQueryMapper;
 import com.nexuswork.github.repository.GithubIntegrationRepository;
 import com.nexuswork.github.repository.GithubRepoBindingRepository;
+import com.nexuswork.github.repository.GithubSyncOutboxRepository;
 import com.nexuswork.tracker.repository.IssueCommentRepository;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -35,10 +40,12 @@ public class GithubCommentSyncService {
     private final GithubQueryMapper githubQueryMapper;
     private final GithubRepoBindingRepository bindingRepository;
     private final GithubIntegrationRepository integrationRepository;
+    private final GithubSyncOutboxRepository outboxRepository;
     private final IssueCommentRepository commentRepository;
     private final GithubClientPort githubClientPort;
     private final AesGcmCryptoService cryptoService;
     private final TransactionTemplate transactionTemplate;
+    private final ObjectMapper objectMapper;
 
     /**
      * Date: 2026-11-24
@@ -93,10 +100,45 @@ public class GithubCommentSyncService {
                 log.info("Synced issue comment to GitHub PR: issueKey={}, commentId={}, prNumber={}, externalCommentId={}",
                         event.issueKey(), event.commentId(), pr.prNumber(), githubCommentId);
             } catch (RuntimeException ex) {
-                log.warn("Failed to sync issue comment to GitHub PR: issueKey={}, commentId={}, prNumber={}, reason={}",
+                log.warn("Failed to sync issue comment to GitHub PR; enqueueing outbox retry: issueKey={}, commentId={}, prNumber={}, reason={}",
                         event.issueKey(), event.commentId(), pr.prNumber(), ex.getMessage());
+                enqueueOutboxRetry(event, binding.getId(), pr, outboundBody, ex.getMessage());
             }
         }
+    }
+
+    private void enqueueOutboxRetry(
+            IssueCommentCreatedEvent event,
+            Long repoBindingId,
+            PullRequestResponse pr,
+            String outboundBody,
+            String errorMessage
+    ) {
+        String payloadJson;
+        try {
+            payloadJson = objectMapper.writeValueAsString(Map.of(
+                    "commentId", event.commentId(),
+                    "issueKey", event.issueKey(),
+                    "repoFullName", pr.repoFullName(),
+                    "prNumber", pr.prNumber(),
+                    "body", outboundBody
+            ));
+        } catch (JsonProcessingException jsonEx) {
+            log.error("Failed to serialize GitHub outbox payload: commentId={}", event.commentId(), jsonEx);
+            return;
+        }
+
+        transactionTemplate.executeWithoutResult(status -> {
+            GithubSyncOutboxEntity outbox = GithubSyncOutboxEntity.builder()
+                    .workspaceId(event.workspaceId())
+                    .repoBindingId(repoBindingId)
+                    .issueId(event.issueId())
+                    .eventType("PR_COMMENT")
+                    .payloadJson(payloadJson)
+                    .build();
+            outbox.markFailed(errorMessage, 3);
+            outboxRepository.save(outbox);
+        });
     }
 
     private void linkExternalCommentId(Long commentId, Long githubCommentId) {

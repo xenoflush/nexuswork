@@ -7,6 +7,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.UUID;
 import javax.crypto.SecretKey;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -78,10 +79,20 @@ public class JwtTokenProvider {
         return parseTokenByType(token, TYPE_REFRESH);
     }
 
+    /**
+     * Date: 2026-12-26
+     * Author: JaeHwan
+     * Purpose: 리프레시 토큰 만료 시간(밀리초)을 반환한다.
+     */
+    public long getRefreshExpirationMs() {
+        return refreshExpirationMs;
+    }
+
     private String buildToken(AuthenticatedUser user, String tokenType, long expirationMs) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + expirationMs);
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(String.valueOf(user.userId()))
                 .claim(CLAIM_EMAIL, user.email())
                 .claim(CLAIM_NAME, user.displayName())

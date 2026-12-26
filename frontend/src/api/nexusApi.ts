@@ -1,4 +1,4 @@
-import { apiClient, tokenStorage } from './client';
+import { apiClient, refreshAccessToken, tokenStorage } from './client';
 import type {
   ActivityLog,
   ApiResponse,
@@ -60,6 +60,13 @@ export const nexusApi = {
     const res = await apiClient.get<ApiResponse<UserProfile>>('/auth/me');
     return res.data.data;
   },
+  logout: async (): Promise<void> => {
+    const refreshToken = tokenStorage.getRefreshToken();
+    await apiClient.post('/auth/logout', refreshToken ? { refreshToken } : {});
+  },
+  changePassword: async (currentPassword: string, newPassword: string): Promise<void> => {
+    await apiClient.patch('/auth/password', { currentPassword, newPassword });
+  },
 
   // Workspaces & Members
   listWorkspaces: async (): Promise<WorkspaceSummary[]> => {
@@ -77,6 +84,23 @@ export const nexusApi = {
   addMember: async (workspaceId: number, email: string, role: WorkspaceRole): Promise<WorkspaceMember> => {
     const res = await apiClient.post<ApiResponse<WorkspaceMember>>(`/workspaces/${workspaceId}/members`, { email, role });
     return res.data.data;
+  },
+  updateMemberRole: async (
+    workspaceId: number,
+    targetUserId: number,
+    role: WorkspaceRole
+  ): Promise<WorkspaceMember> => {
+    const res = await apiClient.patch<ApiResponse<WorkspaceMember>>(
+      `/workspaces/${workspaceId}/members/${targetUserId}`,
+      { role }
+    );
+    return res.data.data;
+  },
+  removeMember: async (workspaceId: number, targetUserId: number): Promise<void> => {
+    await apiClient.delete(`/workspaces/${workspaceId}/members/${targetUserId}`);
+  },
+  archiveIssue: async (workspaceId: number, projectId: number, issueId: number): Promise<void> => {
+    await apiClient.delete(`/workspaces/${workspaceId}/projects/${projectId}/issues/${issueId}`);
   },
 
   // 작업 트래커 Projects, Sprints, Issues
@@ -548,23 +572,53 @@ export const nexusApi = {
     workspaceId: number,
     onEvent: (eventName: string, payload: unknown) => void
   ): (() => void) => {
-    const controller = new AbortController();
-    const token = tokenStorage.getAccessToken();
+    let closed = false;
+    let attempt = 0;
+    let activeController: AbortController | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleReconnect = () => {
+      if (closed) {
+        return;
+      }
+      const delayMs = Math.min(30_000, 1_000 * Math.pow(2, attempt));
+      attempt = Math.min(attempt + 1, 5);
+      retryTimer = setTimeout(() => {
+        void startStream();
+      }, delayMs);
+    };
 
     const startStream = async () => {
+      if (closed) {
+        return;
+      }
+      const controller = new AbortController();
+      activeController = controller;
+      const token = tokenStorage.getAccessToken();
+
       try {
         const response = await fetch(`/api/v1/workspaces/${workspaceId}/events/stream`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
           signal: controller.signal,
         });
-        if (!response.body) {
+        if (response.status === 401) {
+          const refreshed = await refreshAccessToken();
+          if (refreshed && !closed) {
+            scheduleReconnect();
+          }
           return;
         }
+        if (!response.ok || !response.body) {
+          scheduleReconnect();
+          return;
+        }
+
+        attempt = 0;
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
 
-        while (true) {
+        while (!closed) {
           const { done, value } = await reader.read();
           if (done) {
             break;
@@ -591,13 +645,22 @@ export const nexusApi = {
             }
           }
         }
+        scheduleReconnect();
       } catch {
-        // Ignore abort or transient stream closure
+        if (!closed) {
+          scheduleReconnect();
+        }
       }
     };
 
     void startStream();
-    return () => controller.abort();
+    return () => {
+      closed = true;
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+      }
+      activeController?.abort();
+    };
   },
 
   // Task Enhancements

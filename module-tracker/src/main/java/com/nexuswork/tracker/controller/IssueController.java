@@ -217,4 +217,19 @@ public class IssueController {
                 workspaceId, projectId, issueId, SecurityUtils.currentUser(), request.reporterId()
         ));
     }
+
+    /**
+     * Date: 2026-12-26
+     * Author: JaeHwan
+     * Purpose: 보고자 본인 또는 ADMIN 권한 확인 후 이슈를 소프트 삭제(보관)한다.
+     */
+    @DeleteMapping("/projects/{projectId}/issues/{issueId}")
+    public ApiResponse<Void> archiveIssue(
+            @PathVariable Long workspaceId,
+            @PathVariable Long projectId,
+            @PathVariable Long issueId
+    ) {
+        issueService.archiveIssue(workspaceId, projectId, issueId, SecurityUtils.currentUser());
+        return ApiResponse.ok();
+    }
 }
