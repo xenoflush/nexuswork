@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nexuswork.linksearch.mapper.LinkSearchQueryMapper">
+
+    <resultMap id="BacklinkPageMap" type="com.nexuswork.linksearch.dto.LinkSearchDtos$BacklinkPageResponse">
+        <constructor>
+            <idArg column="page_id" javaType="java.lang.Long"/>
+            <arg column="space_id" javaType="java.lang.Long"/>
+            <arg column="space_key" javaType="java.lang.String"/>
+            <arg column="space_name" javaType="java.lang.String"/>
+            <arg column="page_title" javaType="java.lang.String"/>
+            <arg column="link_type" javaType="com.nexuswork.linksearch.domain.LinkType"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="UnifiedSearchMap" type="com.nexuswork.linksearch.dto.LinkSearchDtos$UnifiedSearchResultResponse">
+        <constructor>
+            <idArg column="result_type" javaType="java.lang.String"/>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="container_id" javaType="java.lang.Long"/>
+            <arg column="code" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="snippet" javaType="java.lang.String"/>
+            <arg column="status_label" javaType="java.lang.String"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="AttachmentMap" type="com.nexuswork.linksearch.dto.LinkSearchDtos$AttachmentResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="entity_type" javaType="com.nexuswork.linksearch.domain.EntityType"/>
+            <arg column="entity_id" javaType="java.lang.Long"/>
+            <arg column="original_filename" javaType="java.lang.String"/>
+            <arg column="content_type" javaType="java.lang.String"/>
+            <arg column="file_size" javaType="_long"/>
+            <arg column="uploaded_by" javaType="java.lang.Long"/>
+            <arg column="uploaded_by_name" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="ActivityLogMap" type="com.nexuswork.linksearch.dto.LinkSearchDtos$ActivityLogResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="actor_id" javaType="java.lang.Long"/>
+            <arg column="actor_name" javaType="java.lang.String"/>
+            <arg column="entity_type" javaType="com.nexuswork.linksearch.domain.EntityType"/>
+            <arg column="entity_id" javaType="java.lang.Long"/>
+            <arg column="entity_label" javaType="java.lang.String"/>
+            <arg column="action_type" javaType="java.lang.String"/>
+            <arg column="detail" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectBacklinkPagesForIssue" resultMap="BacklinkPageMap">
+        /* LinkSearchMapper.selectBacklinkPagesForIssue */
+        SELECT DISTINCT p.id AS page_id,
+               s.id AS space_id,
+               s.space_key,
+               s.name AS space_name,
+               p.title AS page_title,
+               l.link_type,
+               p.updated_at
+          FROM entity_link l
+          INNER JOIN wiki_page p
+            ON p.id = l.source_id
+          INNER JOIN wiki_space s
+            ON s.id = p.space_id
+         WHERE l.workspace_id = #{workspaceId}
+           AND l.source_type = 'PAGE'
+           AND l.target_type = 'ISSUE'
+           AND l.target_id = #{issueId}
+           AND p.archived = FALSE
+           AND NOT EXISTS (
+               SELECT 1
+                 FROM wiki_page_closure c
+                WHERE c.descendant_id = p.id
+                  AND EXISTS (
+                      SELECT 1
+                        FROM wiki_page_permission p1
+                       WHERE p1.page_id = c.ancestor_id
+                         AND p1.permission_type = 'VIEW'
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1
+                        FROM wiki_page_permission p2
+                       WHERE p2.page_id = c.ancestor_id
+                         AND p2.permission_type = 'VIEW'
+                         AND p2.user_id = #{userId}
+                  )
+           )
+         ORDER BY p.updated_at DESC
+    </select>
+
+    <select id="searchUnified" resultMap="UnifiedSearchMap">
+        /* LinkSearchMapper.searchUnified */
+        SELECT *
+          FROM (
+              SELECT 'ISSUE' AS result_type,
+                     i.id AS id,
+                     i.project_id AS container_id,
+                     i.issue_key AS code,
+                     i.title AS title,
+                     SUBSTRING(COALESCE(i.description_text, ''), 1, 160) AS snippet,
+                     ws.name AS status_label,
+                     i.updated_at AS updated_at
+                FROM tracker_issue i
+                INNER JOIN tracker_workflow_status ws
+                  ON ws.id = i.status_id
+               WHERE i.workspace_id = #{workspaceId}
+                 AND (
+                     LOWER(i.issue_key) LIKE LOWER(CONCAT('%', #{escapedKeyword}, '%')) ESCAPE '\'
+                     OR LOWER(i.title) LIKE LOWER(CONCAT('%', #{escapedKeyword}, '%')) ESCAPE '\'
+                     OR LOWER(COALESCE(i.description_text, '')) LIKE LOWER(CONCAT('%', #{escapedKeyword}, '%')) ESCAPE '\'
+                 )
+              UNION ALL
+              SELECT 'PAGE' AS result_type,
+                     p.id AS id,
+                     p.space_id AS container_id,
+                     s.space_key AS code,
+                     p.title AS title,
+                     SUBSTRING(COALESCE(p.plain_text, ''), 1, 160) AS snippet,
+                     CONCAT('v', CAST(p.version_no AS VARCHAR(16))) AS status_label,
+                     p.updated_at AS updated_at
+                FROM wiki_page p
+                INNER JOIN wiki_space s
+                  ON s.id = p.space_id
+               WHERE p.workspace_id = #{workspaceId}
+                 AND p.archived = FALSE
+                 AND (
+                     LOWER(p.title) LIKE LOWER(CONCAT('%', #{escapedKeyword}, '%')) ESCAPE '\'
+                     OR LOWER(COALESCE(p.plain_text, '')) LIKE LOWER(CONCAT('%', #{escapedKeyword}, '%')) ESCAPE '\'
+                 )
+                 AND NOT EXISTS (
+                     SELECT 1
+                       FROM wiki_page_closure c
+                      WHERE c.descendant_id = p.id
+                        AND EXISTS (
+                            SELECT 1
+                              FROM wiki_page_permission p1
+                             WHERE p1.page_id = c.ancestor_id
+                               AND p1.permission_type = 'VIEW'
+                        )
+                        AND NOT EXISTS (
+                            SELECT 1
+                              FROM wiki_page_permission p2
+                             WHERE p2.page_id = c.ancestor_id
+                               AND p2.permission_type = 'VIEW'
+                               AND p2.user_id = #{userId}
+                        )
+                 )
+          ) unified
+         ORDER BY unified.updated_at DESC
+         LIMIT #{limit}
+    </select>
+
+    <select id="selectAttachmentsByEntity" resultMap="AttachmentMap">
+        /* LinkSearchMapper.selectAttachmentsByEntity */
+        SELECT a.id,
+               a.entity_type,
+               a.entity_id,
+               a.original_filename,
+               a.content_type,
+               a.file_size,
+               a.uploaded_by,
+               u.display_name AS uploaded_by_name,
+               a.created_at
+          FROM attachment a
+          INNER JOIN nexus_user u
+            ON u.id = a.uploaded_by
+         WHERE a.workspace_id = #{workspaceId}
+           AND a.entity_type = #{entityType}
+           AND a.entity_id = #{entityId}
+         ORDER BY a.id DESC
+    </select>
+
+    <select id="selectRecentActivities" resultMap="ActivityLogMap">
+        /* LinkSearchMapper.selectRecentActivities */
+        SELECT l.id,
+               l.actor_id,
+               l.actor_name,
+               l.entity_type,
+               l.entity_id,
+               l.entity_label,
+               l.action_type,
+               l.detail,
+               l.created_at
+          FROM audit_activity_log l
+         WHERE l.workspace_id = #{workspaceId}
+         ORDER BY l.id DESC
+         LIMIT #{limit}
+    </select>
+
+</mapper>

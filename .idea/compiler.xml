@@ -1,0 +1,54 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="CompilerConfiguration">
+    <annotationProcessing>
+      <profile default="true" name="Default" enabled="true" />
+      <profile name="Gradle Imported" enabled="true">
+        <outputRelativeToContentRoot value="true" />
+        <processorPath useClasspath="false">
+          <entry name="$USER_HOME$/.gradle/caches/modules-2/files-2.1/org.projectlombok/lombok/1.18.34/ec547ef414ab1d2c040118fb9c1c265ada63af14/lombok-1.18.34.jar" />
+        </processorPath>
+        <module name="nexuswork.module-tracker.test" />
+        <module name="nexuswork.platform-bootstrap.test" />
+        <module name="nexuswork.module-wiki.main" />
+        <module name="nexuswork.platform-common.main" />
+        <module name="nexuswork.platform-bootstrap.main" />
+        <module name="nexuswork.platform-common.test" />
+        <module name="nexuswork.module-tracker.main" />
+        <module name="nexuswork.module-workspace.main" />
+        <module name="nexuswork.module-github.test" />
+        <module name="nexuswork.module-wiki.test" />
+        <module name="nexuswork.module-link-search.test" />
+        <module name="nexuswork.module-workspace.test" />
+        <module name="nexuswork.module-link-search.main" />
+        <module name="nexuswork.module-github.main" />
+      </profile>
+    </annotationProcessing>
+    <bytecodeTargetLevel target="17" />
+  </component>
+  <component name="JavacSettings">
+    <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="nexuswork.module-github" options="-parameters" />
+      <module name="nexuswork.module-github.main" options="-parameters" />
+      <module name="nexuswork.module-github.test" options="-parameters" />
+      <module name="nexuswork.module-link-search" options="-parameters" />
+      <module name="nexuswork.module-link-search.main" options="-parameters" />
+      <module name="nexuswork.module-link-search.test" options="-parameters" />
+      <module name="nexuswork.module-tracker" options="-parameters" />
+      <module name="nexuswork.module-tracker.main" options="-parameters" />
+      <module name="nexuswork.module-tracker.test" options="-parameters" />
+      <module name="nexuswork.module-wiki" options="-parameters" />
+      <module name="nexuswork.module-wiki.main" options="-parameters" />
+      <module name="nexuswork.module-wiki.test" options="-parameters" />
+      <module name="nexuswork.module-workspace" options="-parameters" />
+      <module name="nexuswork.module-workspace.main" options="-parameters" />
+      <module name="nexuswork.module-workspace.test" options="-parameters" />
+      <module name="nexuswork.platform-bootstrap" options="-parameters" />
+      <module name="nexuswork.platform-bootstrap.main" options="-parameters" />
+      <module name="nexuswork.platform-bootstrap.test" options="-parameters" />
+      <module name="nexuswork.platform-common" options="-parameters" />
+      <module name="nexuswork.platform-common.main" options="-parameters" />
+      <module name="nexuswork.platform-common.test" options="-parameters" />
+    </option>
+  </component>
+</project>

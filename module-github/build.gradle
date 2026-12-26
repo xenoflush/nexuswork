@@ -1,0 +1,8 @@
+dependencies {
+    implementation project(':platform-common')
+    implementation project(':module-workspace')
+    implementation project(':module-tracker')
+    implementation project(':module-wiki')
+    implementation project(':module-link-search')
+    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:3.0.3'
+}

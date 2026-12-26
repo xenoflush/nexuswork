@@ -1,0 +1,14 @@
+package com.nexuswork.workspace.dto;
+
+import jakarta.validation.constraints.NotBlank;
+
+/**
+ * Date: 2026-11-17
+ * Author: Antigravity
+ * Purpose: 리프레시 토큰을 이용한 액세스 토큰 재발급 요청 DTO.
+ */
+public record RefreshTokenRequest(
+        @NotBlank(message = "리프레시 토큰은 필수입니다.")
+        String refreshToken
+) {
+}

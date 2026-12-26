@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nexuswork.tracker.mapper.TaskEnhancementQueryMapper">
+
+    <resultMap id="IssueTaskOverviewMap" type="com.nexuswork.tracker.dto.TaskEnhancementDtos$IssueTaskOverviewRow">
+        <constructor>
+            <idArg column="issue_id" javaType="java.lang.Long"/>
+            <arg column="start_date" javaType="java.time.LocalDate"/>
+            <arg column="due_date" javaType="java.time.LocalDate"/>
+            <arg column="subtask_total" javaType="_long"/>
+            <arg column="subtask_done" javaType="_long"/>
+            <arg column="checklist_total" javaType="_long"/>
+            <arg column="checklist_done" javaType="_long"/>
+            <arg column="open_blocker_count" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="IssueLabelMappingMap" type="com.nexuswork.tracker.dto.TaskEnhancementDtos$IssueLabelMappingRow">
+        <constructor>
+            <idArg column="issue_id" javaType="java.lang.Long"/>
+            <idArg column="label_id" javaType="java.lang.Long"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="color" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="SubtaskItemMap" type="com.nexuswork.tracker.dto.TaskEnhancementDtos$SubtaskItemResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="issue_key" javaType="java.lang.String"/>
+            <arg column="issue_type" javaType="com.nexuswork.tracker.domain.IssueType"/>
+            <arg column="priority" javaType="com.nexuswork.tracker.domain.IssuePriority"/>
+            <arg column="status_id" javaType="java.lang.Long"/>
+            <arg column="status_name" javaType="java.lang.String"/>
+            <arg column="status_category" javaType="com.nexuswork.tracker.domain.StatusCategory"/>
+            <arg column="status_color" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="assignee_name" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="IssueRelationMap" type="com.nexuswork.tracker.dto.TaskEnhancementDtos$IssueRelationResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="relation_type" javaType="com.nexuswork.tracker.domain.IssueRelationType"/>
+            <arg column="direction" javaType="java.lang.String"/>
+            <arg column="related_issue_id" javaType="java.lang.Long"/>
+            <arg column="related_issue_key" javaType="java.lang.String"/>
+            <arg column="related_title" javaType="java.lang.String"/>
+            <arg column="related_status_category" javaType="com.nexuswork.tracker.domain.StatusCategory"/>
+            <arg column="related_status_name" javaType="java.lang.String"/>
+            <arg column="related_status_color" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="MyTaskItemMap" type="com.nexuswork.tracker.dto.TaskEnhancementDtos$MyTaskItemRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="project_id" javaType="java.lang.Long"/>
+            <arg column="project_key" javaType="java.lang.String"/>
+            <arg column="issue_key" javaType="java.lang.String"/>
+            <arg column="issue_type" javaType="com.nexuswork.tracker.domain.IssueType"/>
+            <arg column="priority" javaType="com.nexuswork.tracker.domain.IssuePriority"/>
+            <arg column="status_id" javaType="java.lang.Long"/>
+            <arg column="status_name" javaType="java.lang.String"/>
+            <arg column="status_category" javaType="com.nexuswork.tracker.domain.StatusCategory"/>
+            <arg column="status_color" javaType="java.lang.String"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="start_date" javaType="java.time.LocalDate"/>
+            <arg column="due_date" javaType="java.time.LocalDate"/>
+            <arg column="checklist_total" javaType="_long"/>
+            <arg column="checklist_done" javaType="_long"/>
+            <arg column="open_blocker_count" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectProjectTaskOverviews" resultMap="IssueTaskOverviewMap">
+        /* TaskEnhancementMapper.selectProjectTaskOverviews */
+        SELECT i.id AS issue_id,
+               i.start_date,
+               i.due_date,
+               (SELECT COUNT(*) FROM tracker_issue sub WHERE sub.parent_issue_id = i.id) AS subtask_total,
+               (SELECT COUNT(*)
+                  FROM tracker_issue sub
+                  INNER JOIN tracker_workflow_status sws
+                    ON sws.id = sub.status_id
+                 WHERE sub.parent_issue_id = i.id
+                   AND sws.category = 'DONE') AS subtask_done,
+               (SELECT COUNT(*) FROM tracker_issue_checklist chk WHERE chk.issue_id = i.id) AS checklist_total,
+               (SELECT COUNT(*)
+                  FROM tracker_issue_checklist chk
+                 WHERE chk.issue_id = i.id
+                   AND chk.completed = TRUE) AS checklist_done,
+               (SELECT COUNT(*)
+                  FROM tracker_issue_relation rel
+                  INNER JOIN tracker_issue blocker
+                    ON blocker.id = rel.source_issue_id
+                  INNER JOIN tracker_workflow_status bws
+                    ON bws.id = blocker.status_id
+                 WHERE rel.target_issue_id = i.id
+                   AND rel.relation_type = 'BLOCKS'
+                   AND bws.category != 'DONE') AS open_blocker_count
+          FROM tracker_issue i
+         WHERE i.project_id = #{projectId}
+    </select>
+
+    <select id="selectLabelsByIssueIds" resultMap="IssueLabelMappingMap">
+        /* TaskEnhancementMapper.selectLabelsByIssueIds */
+        SELECT il.issue_id,
+               l.id AS label_id,
+               l.name,
+               l.color
+          FROM tracker_issue_label il
+          INNER JOIN tracker_label l
+            ON l.id = il.label_id
+         WHERE il.issue_id IN
+        <foreach collection="issueIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+         ORDER BY l.name ASC
+    </select>
+
+    <select id="selectSubtasks" resultMap="SubtaskItemMap">
+        /* TaskEnhancementMapper.selectSubtasks */
+        SELECT sub.id,
+               sub.issue_key,
+               sub.issue_type,
+               sub.priority,
+               sub.status_id,
+               ws.name AS status_name,
+               ws.category AS status_category,
+               ws.color AS status_color,
+               sub.title,
+               u.display_name AS assignee_name
+          FROM tracker_issue sub
+          INNER JOIN tracker_workflow_status ws
+            ON ws.id = sub.status_id
+          LEFT OUTER JOIN nexus_user u
+            ON u.id = sub.assignee_id
+         WHERE sub.parent_issue_id = #{parentIssueId}
+         ORDER BY sub.rank_key ASC, sub.id ASC
+    </select>
+
+    <select id="selectRelationsForIssue" resultMap="IssueRelationMap">
+        /* TaskEnhancementMapper.selectRelationsForIssue */
+        SELECT *
+          FROM (
+              SELECT rel.id,
+                     rel.relation_type,
+                     'OUTGOING' AS direction,
+                     t.id AS related_issue_id,
+                     t.issue_key AS related_issue_key,
+                     t.title AS related_title,
+                     tws.category AS related_status_category,
+                     tws.name AS related_status_name,
+                     tws.color AS related_status_color
+                FROM tracker_issue_relation rel
+                INNER JOIN tracker_issue t
+                  ON t.id = rel.target_issue_id
+                INNER JOIN tracker_workflow_status tws
+                  ON tws.id = t.status_id
+               WHERE rel.source_issue_id = #{issueId}
+              UNION ALL
+              SELECT rel.id,
+                     rel.relation_type,
+                     'INCOMING' AS direction,
+                     s.id AS related_issue_id,
+                     s.issue_key AS related_issue_key,
+                     s.title AS related_title,
+                     sws.category AS related_status_category,
+                     sws.name AS related_status_name,
+                     sws.color AS related_status_color
+                FROM tracker_issue_relation rel
+                INNER JOIN tracker_issue s
+                  ON s.id = rel.source_issue_id
+                INNER JOIN tracker_workflow_status sws
+                  ON sws.id = s.status_id
+               WHERE rel.target_issue_id = #{issueId}
+          ) rels
+         ORDER BY rels.id DESC
+    </select>
+
+    <select id="selectMyOpenTasks" resultMap="MyTaskItemMap">
+        /* TaskEnhancementMapper.selectMyOpenTasks */
+        SELECT i.id,
+               i.project_id,
+               p.project_key,
+               i.issue_key,
+               i.issue_type,
+               i.priority,
+               i.status_id,
+               ws.name AS status_name,
+               ws.category AS status_category,
+               ws.color AS status_color,
+               i.title,
+               i.start_date,
+               i.due_date,
+               (SELECT COUNT(*) FROM tracker_issue_checklist chk WHERE chk.issue_id = i.id) AS checklist_total,
+               (SELECT COUNT(*)
+                  FROM tracker_issue_checklist chk
+                 WHERE chk.issue_id = i.id
+                   AND chk.completed = TRUE) AS checklist_done,
+               (SELECT COUNT(*)
+                  FROM tracker_issue_relation rel
+                  INNER JOIN tracker_issue blocker
+                    ON blocker.id = rel.source_issue_id
+                  INNER JOIN tracker_workflow_status bws
+                    ON bws.id = blocker.status_id
+                 WHERE rel.target_issue_id = i.id
+                   AND rel.relation_type = 'BLOCKS'
+                   AND bws.category != 'DONE') AS open_blocker_count
+          FROM tracker_issue i
+          INNER JOIN tracker_project p
+            ON p.id = i.project_id
+          INNER JOIN tracker_workflow_status ws
+            ON ws.id = i.status_id
+         WHERE i.workspace_id = #{workspaceId}
+           AND i.assignee_id = #{userId}
+           AND ws.category != 'DONE'
+         ORDER BY CASE WHEN i.due_date IS NULL THEN 1 ELSE 0 END ASC,
+                  i.due_date ASC,
+                  i.id DESC
+    </select>
+
+</mapper>

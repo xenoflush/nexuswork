@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="AllInOneNexus" type="CompoundRunConfigurationType">
+    <toRun name="NexusBackendLocal" type="Application" />
+    <toRun name="NexusFrontendDev" type="js.build_tools.npm" />
+    <method v="2" />
+  </configuration>
+</component>

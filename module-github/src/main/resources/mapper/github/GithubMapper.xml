@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nexuswork.github.mapper.GithubQueryMapper">
+
+    <resultMap id="RepoBindingMap" type="com.nexuswork.github.dto.GithubDtos$RepoBindingResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="workspace_id" javaType="java.lang.Long"/>
+            <arg column="integration_id" javaType="java.lang.Long"/>
+            <arg column="project_id" javaType="java.lang.Long"/>
+            <arg column="project_key" javaType="java.lang.String"/>
+            <arg column="repo_full_name" javaType="java.lang.String"/>
+            <arg column="default_branch" javaType="java.lang.String"/>
+            <arg column="auto_transition" javaType="_boolean"/>
+            <arg column="in_progress_status_id" javaType="java.lang.Long"/>
+            <arg column="review_status_id" javaType="java.lang.Long"/>
+            <arg column="done_status_id" javaType="java.lang.Long"/>
+            <arg column="webhook_endpoint_path" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="BranchLinkMap" type="com.nexuswork.github.dto.GithubDtos$BranchLinkResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="repo_binding_id" javaType="java.lang.Long"/>
+            <arg column="repo_full_name" javaType="java.lang.String"/>
+            <arg column="branch_name" javaType="java.lang.String"/>
+            <arg column="html_url" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="CommitLinkMap" type="com.nexuswork.github.dto.GithubDtos$CommitLinkResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="repo_binding_id" javaType="java.lang.Long"/>
+            <arg column="repo_full_name" javaType="java.lang.String"/>
+            <arg column="commit_sha" javaType="java.lang.String"/>
+            <arg column="message" javaType="java.lang.String"/>
+            <arg column="author_name" javaType="java.lang.String"/>
+            <arg column="html_url" javaType="java.lang.String"/>
+            <arg column="committed_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="PullRequestMap" type="com.nexuswork.github.dto.GithubDtos$PullRequestResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="repo_binding_id" javaType="java.lang.Long"/>
+            <arg column="repo_full_name" javaType="java.lang.String"/>
+            <arg column="pr_number" javaType="_int"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="state" javaType="java.lang.String"/>
+            <arg column="draft" javaType="_boolean"/>
+            <arg column="merged" javaType="_boolean"/>
+            <arg column="head_branch" javaType="java.lang.String"/>
+            <arg column="base_branch" javaType="java.lang.String"/>
+            <arg column="author_login" javaType="java.lang.String"/>
+            <arg column="html_url" javaType="java.lang.String"/>
+            <arg column="check_status" javaType="java.lang.String"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="PrIssueSummaryMap" type="com.nexuswork.github.dto.GithubDtos$PrIssueSummaryRow">
+        <constructor>
+            <idArg column="issue_id" javaType="java.lang.Long"/>
+            <idArg column="pr_number" javaType="_int"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="state" javaType="java.lang.String"/>
+            <arg column="merged" javaType="_boolean"/>
+            <arg column="html_url" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectRepoBindingsByWorkspace" resultMap="RepoBindingMap">
+        /* GithubMapper.selectRepoBindingsByWorkspace */
+        SELECT b.id,
+               b.workspace_id,
+               b.integration_id,
+               b.project_id,
+               p.project_key,
+               b.repo_full_name,
+               b.default_branch,
+               b.auto_transition,
+               b.in_progress_status_id,
+               b.review_status_id,
+               b.done_status_id,
+               CONCAT('/api/v1/webhooks/github/', CAST(b.id AS VARCHAR(20))) AS webhook_endpoint_path,
+               b.created_at
+          FROM github_repo_binding b
+          INNER JOIN tracker_project p
+            ON p.id = b.project_id
+         WHERE b.workspace_id = #{workspaceId}
+         ORDER BY b.id ASC
+    </select>
+
+    <select id="selectBranchesByIssueId" resultMap="BranchLinkMap">
+        /* GithubMapper.selectBranchesByIssueId */
+        SELECT bl.id,
+               bl.repo_binding_id,
+               rb.repo_full_name,
+               bl.branch_name,
+               bl.html_url,
+               bl.created_at
+          FROM github_branch_link bl
+          INNER JOIN github_repo_binding rb
+            ON rb.id = bl.repo_binding_id
+         WHERE bl.issue_id = #{issueId}
+         ORDER BY bl.id DESC
+    </select>
+
+    <select id="selectCommitsByIssueId" resultMap="CommitLinkMap">
+        /* GithubMapper.selectCommitsByIssueId */
+        SELECT cl.id,
+               cl.repo_binding_id,
+               rb.repo_full_name,
+               cl.commit_sha,
+               cl.message,
+               cl.author_name,
+               cl.html_url,
+               cl.committed_at
+          FROM github_commit_link cl
+          INNER JOIN github_repo_binding rb
+            ON rb.id = cl.repo_binding_id
+         WHERE cl.issue_id = #{issueId}
+         ORDER BY cl.committed_at DESC, cl.id DESC
+    </select>
+
+    <select id="selectPullRequestsByIssueId" resultMap="PullRequestMap">
+        /* GithubMapper.selectPullRequestsByIssueId */
+        SELECT pr.id,
+               pr.repo_binding_id,
+               rb.repo_full_name,
+               pr.pr_number,
+               pr.title,
+               pr.state,
+               pr.draft,
+               pr.merged,
+               pr.head_branch,
+               pr.base_branch,
+               pr.author_login,
+               pr.html_url,
+               pr.check_status,
+               pr.updated_at
+          FROM github_pull_request pr
+          INNER JOIN github_pr_issue_link pil
+            ON pil.pr_id = pr.id
+          INNER JOIN github_repo_binding rb
+            ON rb.id = pr.repo_binding_id
+         WHERE pil.issue_id = #{issueId}
+         ORDER BY pr.updated_at DESC
+    </select>
+
+    <select id="selectPullRequestsByIssueIds" resultMap="PrIssueSummaryMap">
+        /* GithubMapper.selectPullRequestsByIssueIds */
+        SELECT pil.issue_id,
+               pr.pr_number,
+               pr.title,
+               pr.state,
+               pr.merged,
+               pr.html_url
+          FROM github_pr_issue_link pil
+          INNER JOIN github_pull_request pr
+            ON pr.id = pil.pr_id
+         WHERE pil.issue_id IN
+        <foreach collection="issueIds" item="issueId" open="(" separator="," close=")">
+            #{issueId}
+        </foreach>
+         ORDER BY pr.pr_number ASC
+    </select>
+
+</mapper>

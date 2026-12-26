@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nexuswork.tracker.mapper.IssueQueryMapper">
+
+    <resultMap id="IssueSummaryMap" type="com.nexuswork.tracker.dto.IssueSummaryResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="workspace_id" javaType="java.lang.Long"/>
+            <arg column="project_id" javaType="java.lang.Long"/>
+            <arg column="issue_key" javaType="java.lang.String"/>
+            <arg column="issue_type" javaType="com.nexuswork.tracker.domain.IssueType"/>
+            <arg column="priority" javaType="com.nexuswork.tracker.domain.IssuePriority"/>
+            <arg column="status_id" javaType="java.lang.Long"/>
+            <arg column="status_name" javaType="java.lang.String"/>
+            <arg column="status_category" javaType="com.nexuswork.tracker.domain.StatusCategory"/>
+            <arg column="status_color" javaType="java.lang.String"/>
+            <arg column="sprint_id" javaType="java.lang.Long"/>
+            <arg column="sprint_name" javaType="java.lang.String"/>
+            <arg column="parent_issue_id" javaType="java.lang.Long"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="description_text" javaType="java.lang.String"/>
+            <arg column="reporter_id" javaType="java.lang.Long"/>
+            <arg column="reporter_name" javaType="java.lang.String"/>
+            <arg column="assignee_id" javaType="java.lang.Long"/>
+            <arg column="assignee_name" javaType="java.lang.String"/>
+            <arg column="assignee_avatar_color" javaType="java.lang.String"/>
+            <arg column="story_points" javaType="java.lang.Integer"/>
+            <arg column="rank_key" javaType="java.lang.String"/>
+            <arg column="comment_count" javaType="_long"/>
+            <arg column="version" javaType="_long"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="IssueCommentRowMap" type="com.nexuswork.tracker.dto.IssueCommentDtos$IssueCommentRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="issue_id" javaType="java.lang.Long"/>
+            <arg column="parent_comment_id" javaType="java.lang.Long"/>
+            <arg column="author_id" javaType="java.lang.Long"/>
+            <arg column="author_name" javaType="java.lang.String"/>
+            <arg column="author_avatar_color" javaType="java.lang.String"/>
+            <arg column="body" javaType="java.lang.String"/>
+            <arg column="edited" javaType="_boolean"/>
+            <arg column="deleted" javaType="_boolean"/>
+            <arg column="external_source" javaType="java.lang.String"/>
+            <arg column="external_author_name" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="IssueWatcherMap" type="com.nexuswork.tracker.dto.IssueCommentDtos$IssueWatcherResponse">
+        <constructor>
+            <idArg column="user_id" javaType="java.lang.Long"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="email" javaType="java.lang.String"/>
+            <arg column="avatar_color" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="issueSelectColumns">
+        SELECT i.id,
+               i.workspace_id,
+               i.project_id,
+               i.issue_key,
+               i.issue_type,
+               i.priority,
+               i.status_id,
+               ws.name AS status_name,
+               ws.category AS status_category,
+               ws.color AS status_color,
+               i.sprint_id,
+               sp.name AS sprint_name,
+               i.parent_issue_id,
+               i.title,
+               i.description_text,
+               i.reporter_id,
+               rep.display_name AS reporter_name,
+               i.assignee_id,
+               asg.display_name AS assignee_name,
+               asg.avatar_color AS assignee_avatar_color,
+               i.story_points,
+               i.rank_key,
+               (SELECT COUNT(*)
+                  FROM tracker_issue_comment c
+                 WHERE c.issue_id = i.id
+                   AND c.deleted = FALSE) AS comment_count,
+               i.version,
+               i.updated_at
+          FROM tracker_issue i
+          INNER JOIN tracker_workflow_status ws
+            ON ws.id = i.status_id
+          LEFT OUTER JOIN tracker_sprint sp
+            ON sp.id = i.sprint_id
+          INNER JOIN nexus_user rep
+            ON rep.id = i.reporter_id
+          LEFT OUTER JOIN nexus_user asg
+            ON asg.id = i.assignee_id
+    </sql>
+
+    <select id="selectProjectIssues" resultMap="IssueSummaryMap">
+        /* IssueMapper.selectProjectIssues */
+        <include refid="issueSelectColumns"/>
+         WHERE i.project_id = #{projectId}
+        <if test="backlogOnly">
+           AND i.sprint_id IS NULL
+        </if>
+        <if test="!backlogOnly and sprintId != null">
+           AND i.sprint_id = #{sprintId}
+        </if>
+        <if test="statusId != null">
+           AND i.status_id = #{statusId}
+        </if>
+        <if test="assigneeId != null">
+           AND i.assignee_id = #{assigneeId}
+        </if>
+        <if test="escapedKeyword != null and escapedKeyword != ''">
+           AND (
+               LOWER(i.issue_key) LIKE LOWER(CONCAT('%', #{escapedKeyword}, '%')) ESCAPE '\'
+               OR LOWER(i.title) LIKE LOWER(CONCAT('%', #{escapedKeyword}, '%')) ESCAPE '\'
+               OR LOWER(COALESCE(i.description_text, '')) LIKE LOWER(CONCAT('%', #{escapedKeyword}, '%')) ESCAPE '\'
+           )
+        </if>
+         ORDER BY i.rank_key ASC, i.id ASC
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="selectIssueSummaryById" resultMap="IssueSummaryMap">
+        /* IssueMapper.selectIssueSummaryById */
+        <include refid="issueSelectColumns"/>
+         WHERE i.id = #{issueId}
+    </select>
+
+    <select id="selectIssuesByKeysInWorkspace" resultMap="IssueSummaryMap">
+        /* IssueMapper.selectIssuesByKeysInWorkspace */
+        <include refid="issueSelectColumns"/>
+         WHERE i.workspace_id = #{workspaceId}
+           AND i.issue_key IN
+        <foreach collection="issueKeys" item="key" open="(" separator="," close=")">
+            #{key}
+        </foreach>
+         ORDER BY i.id ASC
+    </select>
+
+    <select id="selectCommentsByIssueId" resultMap="IssueCommentRowMap">
+        /* IssueMapper.selectCommentsByIssueId */
+        SELECT c.id,
+               c.issue_id,
+               c.parent_comment_id,
+               c.author_id,
+               u.display_name AS author_name,
+               u.avatar_color AS author_avatar_color,
+               c.body,
+               c.edited,
+               c.deleted,
+               c.external_source,
+               c.external_author_name,
+               c.created_at,
+               c.updated_at
+          FROM tracker_issue_comment c
+          INNER JOIN nexus_user u
+            ON u.id = c.author_id
+         WHERE c.issue_id = #{issueId}
+         ORDER BY COALESCE(c.parent_comment_id, c.id) ASC, c.id ASC
+    </select>
+
+    <select id="selectCommentById" resultMap="IssueCommentRowMap">
+        /* IssueMapper.selectCommentById */
+        SELECT c.id,
+               c.issue_id,
+               c.parent_comment_id,
+               c.author_id,
+               u.display_name AS author_name,
+               u.avatar_color AS author_avatar_color,
+               c.body,
+               c.edited,
+               c.deleted,
+               c.external_source,
+               c.external_author_name,
+               c.created_at,
+               c.updated_at
+          FROM tracker_issue_comment c
+          INNER JOIN nexus_user u
+            ON u.id = c.author_id
+         WHERE c.id = #{commentId}
+    </select>
+
+    <select id="selectWatchersByIssueId" resultMap="IssueWatcherMap">
+        /* IssueMapper.selectWatchersByIssueId */
+        SELECT w.user_id,
+               u.display_name,
+               u.email,
+               u.avatar_color,
+               w.created_at
+          FROM tracker_issue_watcher w
+          INNER JOIN nexus_user u
+            ON u.id = w.user_id
+         WHERE w.issue_id = #{issueId}
+         ORDER BY w.created_at ASC, w.user_id ASC
+    </select>
+
+</mapper>

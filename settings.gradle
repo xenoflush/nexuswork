@@ -1,0 +1,9 @@
+﻿rootProject.name = 'nexuswork'
+
+include 'platform-common'
+include 'module-workspace'
+include 'module-tracker'
+include 'module-wiki'
+include 'module-link-search'
+include 'module-github'
+include 'platform-bootstrap'

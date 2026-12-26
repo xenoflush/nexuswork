@@ -1,0 +1,19 @@
+spring:
+  docker:
+    compose:
+      enabled: false
+  datasource:
+    url: jdbc:h2:mem:nexuswork_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  flyway:
+    locations: classpath:db/migration/common,classpath:db/migration/h2
+
+nexuswork:
+  jwt:
+    secret: test-only-nexuswork-jwt-secret-key-for-automated-suite-32bytes
+  crypto:
+    master-key: test-only-nexuswork-crypto-master-key-for-automated-suite
+  storage:
+    local-dir: ./build/test-attachments

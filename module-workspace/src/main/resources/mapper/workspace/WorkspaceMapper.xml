@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nexuswork.workspace.mapper.WorkspaceQueryMapper">
+
+    <resultMap id="WorkspaceSummaryMap" type="com.nexuswork.workspace.dto.WorkspaceSummaryResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="slug" javaType="java.lang.String"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="description" javaType="java.lang.String"/>
+            <arg column="my_role" javaType="com.nexuswork.common.security.WorkspaceRole"/>
+            <arg column="member_count" javaType="_long"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="WorkspaceMemberMap" type="com.nexuswork.workspace.dto.WorkspaceMemberResponse">
+        <constructor>
+            <idArg column="member_id" javaType="java.lang.Long"/>
+            <arg column="user_id" javaType="java.lang.Long"/>
+            <arg column="email" javaType="java.lang.String"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="avatar_color" javaType="java.lang.String"/>
+            <arg column="role" javaType="com.nexuswork.common.security.WorkspaceRole"/>
+            <arg column="joined_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectWorkspacesByUserId" resultMap="WorkspaceSummaryMap">
+        /* WorkspaceMapper.selectWorkspacesByUserId */
+        SELECT w.id,
+               w.slug,
+               w.name,
+               w.description,
+               wm.role AS my_role,
+               (SELECT COUNT(*) FROM workspace_member m2 WHERE m2.workspace_id = w.id) AS member_count,
+               w.created_at
+          FROM workspace w
+          INNER JOIN workspace_member wm
+            ON wm.workspace_id = w.id
+         WHERE wm.user_id = #{userId}
+         ORDER BY w.id ASC
+    </select>
+
+    <select id="selectMembersByWorkspaceId" resultMap="WorkspaceMemberMap">
+        /* WorkspaceMapper.selectMembersByWorkspaceId */
+        SELECT wm.id AS member_id,
+               u.id AS user_id,
+               u.email,
+               u.display_name,
+               u.avatar_color,
+               wm.role,
+               wm.created_at AS joined_at
+          FROM workspace_member wm
+          INNER JOIN nexus_user u
+            ON u.id = wm.user_id
+         WHERE wm.workspace_id = #{workspaceId}
+         ORDER BY wm.id ASC
+    </select>
+
+</mapper>

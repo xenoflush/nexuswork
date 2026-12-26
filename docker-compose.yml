@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: nexus-postgres
+    environment:
+      POSTGRES_DB: ${NEXUS_DB_NAME:-nexus_workspace}
+      POSTGRES_USER: ${NEXUS_DB_USER:?NEXUS_DB_USER is required}
+      POSTGRES_PASSWORD: ${NEXUS_DB_PASSWORD:?NEXUS_DB_PASSWORD is required}
+    ports:
+      - "5433:5432"
+    volumes:
+      - nexus_postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${NEXUS_DB_USER:-nexus_admin} -d ${NEXUS_DB_NAME:-nexus_workspace}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  nexus_postgres_data:

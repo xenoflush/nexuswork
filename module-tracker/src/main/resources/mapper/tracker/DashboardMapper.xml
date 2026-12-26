@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nexuswork.tracker.mapper.DashboardQueryMapper">
+
+    <resultMap id="DashboardIssueRowMap" type="com.nexuswork.tracker.dto.DashboardDtos$DashboardIssueRow">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="workspace_id" javaType="java.lang.Long"/>
+            <arg column="project_id" javaType="java.lang.Long"/>
+            <arg column="project_key" javaType="java.lang.String"/>
+            <arg column="project_name" javaType="java.lang.String"/>
+            <arg column="issue_key" javaType="java.lang.String"/>
+            <arg column="issue_type" javaType="com.nexuswork.tracker.domain.IssueType"/>
+            <arg column="priority" javaType="com.nexuswork.tracker.domain.IssuePriority"/>
+            <arg column="status_id" javaType="java.lang.Long"/>
+            <arg column="status_name" javaType="java.lang.String"/>
+            <arg column="status_category" javaType="com.nexuswork.tracker.domain.StatusCategory"/>
+            <arg column="status_color" javaType="java.lang.String"/>
+            <arg column="sprint_id" javaType="java.lang.Long"/>
+            <arg column="sprint_name" javaType="java.lang.String"/>
+            <arg column="parent_issue_id" javaType="java.lang.Long"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="reporter_id" javaType="java.lang.Long"/>
+            <arg column="reporter_name" javaType="java.lang.String"/>
+            <arg column="assignee_id" javaType="java.lang.Long"/>
+            <arg column="assignee_name" javaType="java.lang.String"/>
+            <arg column="assignee_avatar_color" javaType="java.lang.String"/>
+            <arg column="start_date" javaType="java.time.LocalDate"/>
+            <arg column="due_date" javaType="java.time.LocalDate"/>
+            <arg column="story_points" javaType="java.lang.Integer"/>
+            <arg column="subtask_total" javaType="_long"/>
+            <arg column="subtask_done" javaType="_long"/>
+            <arg column="checklist_total" javaType="_long"/>
+            <arg column="checklist_done" javaType="_long"/>
+            <arg column="open_blocker_count" javaType="_long"/>
+            <arg column="comment_count" javaType="_long"/>
+            <arg column="watching" javaType="_boolean"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="BlockerEdgeMap" type="com.nexuswork.tracker.dto.DashboardDtos$BlockerEdgeRow">
+        <constructor>
+            <arg column="source_issue_id" javaType="java.lang.Long"/>
+            <arg column="target_issue_id" javaType="java.lang.Long"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectWorkspaceDashboardIssues" resultMap="DashboardIssueRowMap">
+        /* DashboardMapper.selectWorkspaceDashboardIssues */
+        SELECT i.id,
+               i.workspace_id,
+               i.project_id,
+               p.project_key,
+               p.name AS project_name,
+               i.issue_key,
+               i.issue_type,
+               i.priority,
+               i.status_id,
+               ws.name AS status_name,
+               ws.category AS status_category,
+               ws.color AS status_color,
+               i.sprint_id,
+               sp.name AS sprint_name,
+               i.parent_issue_id,
+               i.title,
+               i.reporter_id,
+               rep.display_name AS reporter_name,
+               i.assignee_id,
+               asg.display_name AS assignee_name,
+               asg.avatar_color AS assignee_avatar_color,
+               i.start_date,
+               i.due_date,
+               i.story_points,
+               (SELECT COUNT(*) FROM tracker_issue sub WHERE sub.parent_issue_id = i.id) AS subtask_total,
+               (SELECT COUNT(*)
+                  FROM tracker_issue sub
+                  INNER JOIN tracker_workflow_status sws
+                    ON sws.id = sub.status_id
+                 WHERE sub.parent_issue_id = i.id
+                   AND sws.category = 'DONE') AS subtask_done,
+               (SELECT COUNT(*) FROM tracker_issue_checklist chk WHERE chk.issue_id = i.id) AS checklist_total,
+               (SELECT COUNT(*)
+                  FROM tracker_issue_checklist chk
+                 WHERE chk.issue_id = i.id
+                   AND chk.completed = TRUE) AS checklist_done,
+               (SELECT COUNT(*)
+                  FROM tracker_issue_relation rel
+                  INNER JOIN tracker_issue blocker
+                    ON blocker.id = rel.source_issue_id
+                  INNER JOIN tracker_workflow_status bws
+                    ON bws.id = blocker.status_id
+                 WHERE rel.target_issue_id = i.id
+                   AND rel.relation_type = 'BLOCKS'
+                   AND bws.category != 'DONE') AS open_blocker_count,
+               (SELECT COUNT(*)
+                  FROM tracker_issue_comment c
+                 WHERE c.issue_id = i.id
+                   AND c.deleted = FALSE) AS comment_count,
+               CASE WHEN EXISTS (
+                   SELECT 1
+                     FROM tracker_issue_watcher w
+                    WHERE w.issue_id = i.id
+                      AND w.user_id = #{userId}
+               ) THEN TRUE ELSE FALSE END AS watching,
+               i.created_at,
+               i.updated_at
+          FROM tracker_issue i
+          INNER JOIN tracker_project p
+            ON p.id = i.project_id
+          INNER JOIN tracker_workflow_status ws
+            ON ws.id = i.status_id
+          LEFT OUTER JOIN tracker_sprint sp
+            ON sp.id = i.sprint_id
+          INNER JOIN nexus_user rep
+            ON rep.id = i.reporter_id
+          LEFT OUTER JOIN nexus_user asg
+            ON asg.id = i.assignee_id
+         WHERE i.workspace_id = #{workspaceId}
+        <if test="projectId != null">
+           AND i.project_id = #{projectId}
+        </if>
+         ORDER BY i.updated_at DESC, i.id DESC
+    </select>
+
+    <select id="selectBlockingEdgesByIssueIds" resultMap="BlockerEdgeMap">
+        /* DashboardMapper.selectBlockingEdgesByIssueIds */
+        SELECT rel.source_issue_id,
+               rel.target_issue_id
+          FROM tracker_issue_relation rel
+         WHERE rel.relation_type = 'BLOCKS'
+           AND rel.target_issue_id IN
+        <foreach collection="issueIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+         ORDER BY rel.id ASC
+    </select>
+
+</mapper>

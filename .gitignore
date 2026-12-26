@@ -1,0 +1,47 @@
+# Gradle & Java Build Outputs
+.gradle/
+build/
+out/
+bin/
+
+# Local Database, Storage & Logs
+data/
+*.mv.db
+*.trace.db
+*.lock.db
+logs/
+*.log
+
+# Secrets, Keys & Environment Variables
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+credentials.json
+secrets/
+application-secret.yml
+application-*-secret.yml
+
+# IntelliJ IDEA Personal / Generated Metadata (keep shared runConfigurations/)
+*.iml
+.idea/workspace.xml
+.idea/modules/
+.idea/shelf/
+.idea/usage.statistics.xml
+.idea/datasources/
+.idea/dataSources.local.xml
+.idea/httpRequests/
+
+# Frontend Node & Vite Build
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+
+# OS Metadata
+.DS_Store
+Thumbs.db

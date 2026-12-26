@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ProjectModuleManager">
+    <modules>
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/module-github/nexuswork.module-github.main.iml" filepath="$PROJECT_DIR$/.idea/modules/module-github/nexuswork.module-github.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/module-github/nexuswork.module-github.test.iml" filepath="$PROJECT_DIR$/.idea/modules/module-github/nexuswork.module-github.test.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/module-link-search/nexuswork.module-link-search.main.iml" filepath="$PROJECT_DIR$/.idea/modules/module-link-search/nexuswork.module-link-search.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/module-link-search/nexuswork.module-link-search.test.iml" filepath="$PROJECT_DIR$/.idea/modules/module-link-search/nexuswork.module-link-search.test.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/module-tracker/nexuswork.module-tracker.main.iml" filepath="$PROJECT_DIR$/.idea/modules/module-tracker/nexuswork.module-tracker.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/module-tracker/nexuswork.module-tracker.test.iml" filepath="$PROJECT_DIR$/.idea/modules/module-tracker/nexuswork.module-tracker.test.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/module-wiki/nexuswork.module-wiki.main.iml" filepath="$PROJECT_DIR$/.idea/modules/module-wiki/nexuswork.module-wiki.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/module-workspace/nexuswork.module-workspace.main.iml" filepath="$PROJECT_DIR$/.idea/modules/module-workspace/nexuswork.module-workspace.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/platform-bootstrap/nexuswork.platform-bootstrap.main.iml" filepath="$PROJECT_DIR$/.idea/modules/platform-bootstrap/nexuswork.platform-bootstrap.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/platform-bootstrap/nexuswork.platform-bootstrap.test.iml" filepath="$PROJECT_DIR$/.idea/modules/platform-bootstrap/nexuswork.platform-bootstrap.test.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/platform-common/nexuswork.platform-common.main.iml" filepath="$PROJECT_DIR$/.idea/modules/platform-common/nexuswork.platform-common.main.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/modules/platform-common/nexuswork.platform-common.test.iml" filepath="$PROJECT_DIR$/.idea/modules/platform-common/nexuswork.platform-common.test.iml" />
+    </modules>
+  </component>
+</project>

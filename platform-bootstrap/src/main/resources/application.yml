@@ -1,0 +1,40 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: nexuswork
+  config:
+    import: optional:file:.env[.properties]
+  profiles:
+    default: local
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_batch_fetch_size: 100
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+
+mybatis:
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+nexuswork:
+  jwt:
+    secret: ${NEXUS_JWT_SECRET}
+    access-expiration-ms: 3600000
+    refresh-expiration-ms: 604800000
+  crypto:
+    master-key: ${NEXUS_CRYPTO_KEY}
+  storage:
+    local-dir: ./data/attachments
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

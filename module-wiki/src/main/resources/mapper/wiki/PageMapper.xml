@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.nexuswork.wiki.mapper.PageQueryMapper">
+
+    <resultMap id="PageTreeItemMap" type="com.nexuswork.wiki.dto.PageDtos$PageTreeItemResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="parent_id" javaType="java.lang.Long"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="rank_key" javaType="java.lang.String"/>
+            <arg column="version_no" javaType="_int"/>
+            <arg column="restricted" javaType="_boolean"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="PageBreadcrumbMap" type="com.nexuswork.wiki.dto.PageDtos$PageBreadcrumbResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="depth" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="PageDetailMap" type="com.nexuswork.wiki.dto.PageDtos$PageDetailResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="workspace_id" javaType="java.lang.Long"/>
+            <arg column="space_id" javaType="java.lang.Long"/>
+            <arg column="parent_id" javaType="java.lang.Long"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="content_json" javaType="java.lang.String"/>
+            <arg column="plain_text" javaType="java.lang.String"/>
+            <arg column="rank_key" javaType="java.lang.String"/>
+            <arg column="version_no" javaType="_int"/>
+            <arg column="created_by" javaType="java.lang.Long"/>
+            <arg column="created_by_name" javaType="java.lang.String"/>
+            <arg column="updated_by" javaType="java.lang.Long"/>
+            <arg column="updated_by_name" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="PageVersionMap" type="com.nexuswork.wiki.dto.PageDtos$PageVersionResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="page_id" javaType="java.lang.Long"/>
+            <arg column="version_no" javaType="_int"/>
+            <arg column="title" javaType="java.lang.String"/>
+            <arg column="content_json" javaType="java.lang.String"/>
+            <arg column="change_summary" javaType="java.lang.String"/>
+            <arg column="created_by" javaType="java.lang.Long"/>
+            <arg column="created_by_name" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="PagePermissionMap" type="com.nexuswork.wiki.dto.PageDtos$PagePermissionResponse">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="page_id" javaType="java.lang.Long"/>
+            <arg column="user_id" javaType="java.lang.Long"/>
+            <arg column="display_name" javaType="java.lang.String"/>
+            <arg column="email" javaType="java.lang.String"/>
+            <arg column="permission_type" javaType="com.nexuswork.wiki.domain.PagePermissionType"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectVisibleTreeBySpaceId" resultMap="PageTreeItemMap">
+        /* PageMapper.selectVisibleTreeBySpaceId */
+        SELECT p.id,
+               p.parent_id,
+               p.title,
+               p.rank_key,
+               p.version_no,
+               CASE WHEN EXISTS (
+                   SELECT 1 FROM wiki_page_permission wp WHERE wp.page_id = p.id
+               ) THEN TRUE ELSE FALSE END AS restricted,
+               p.updated_at
+          FROM wiki_page p
+         WHERE p.space_id = #{spaceId}
+           AND p.archived = FALSE
+           AND NOT EXISTS (
+               SELECT 1
+                 FROM wiki_page_closure c
+                WHERE c.descendant_id = p.id
+                  AND EXISTS (
+                      SELECT 1
+                        FROM wiki_page_permission p1
+                       WHERE p1.page_id = c.ancestor_id
+                         AND p1.permission_type = 'VIEW'
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1
+                        FROM wiki_page_permission p2
+                       WHERE p2.page_id = c.ancestor_id
+                         AND p2.permission_type = 'VIEW'
+                         AND p2.user_id = #{userId}
+                  )
+           )
+         ORDER BY p.rank_key ASC, p.id ASC
+    </select>
+
+    <select id="countBlockedAncestors" resultType="int">
+        /* PageMapper.countBlockedAncestors */
+        SELECT COUNT(*)
+          FROM wiki_page_closure c
+         WHERE c.descendant_id = #{pageId}
+           AND EXISTS (
+               SELECT 1
+                 FROM wiki_page_permission p1
+                WHERE p1.page_id = c.ancestor_id
+                  AND p1.permission_type = #{permissionType}
+           )
+           AND NOT EXISTS (
+               SELECT 1
+                 FROM wiki_page_permission p2
+                WHERE p2.page_id = c.ancestor_id
+                  AND p2.permission_type = #{permissionType}
+                  AND p2.user_id = #{userId}
+           )
+    </select>
+
+    <select id="selectBreadcrumbs" resultMap="PageBreadcrumbMap">
+        /* PageMapper.selectBreadcrumbs */
+        SELECT p.id,
+               p.title,
+               c.depth
+          FROM wiki_page_closure c
+          INNER JOIN wiki_page p
+            ON p.id = c.ancestor_id
+         WHERE c.descendant_id = #{pageId}
+           AND p.archived = FALSE
+         ORDER BY c.depth DESC
+    </select>
+
+    <select id="selectPageDetail" resultMap="PageDetailMap">
+        /* PageMapper.selectPageDetail */
+        SELECT p.id,
+               p.workspace_id,
+               p.space_id,
+               p.parent_id,
+               p.title,
+               p.content_json,
+               p.plain_text,
+               p.rank_key,
+               p.version_no,
+               p.created_by,
+               cu.display_name AS created_by_name,
+               p.updated_by,
+               uu.display_name AS updated_by_name,
+               p.created_at,
+               p.updated_at
+          FROM wiki_page p
+          INNER JOIN nexus_user cu
+            ON cu.id = p.created_by
+          INNER JOIN nexus_user uu
+            ON uu.id = p.updated_by
+         WHERE p.id = #{pageId}
+           AND p.archived = FALSE
+    </select>
+
+    <select id="selectPageVersions" resultMap="PageVersionMap">
+        /* PageMapper.selectPageVersions */
+        SELECT v.id,
+               v.page_id,
+               v.version_no,
+               v.title,
+               v.content_json,
+               v.change_summary,
+               v.created_by,
+               u.display_name AS created_by_name,
+               v.created_at
+          FROM wiki_page_version v
+          INNER JOIN nexus_user u
+            ON u.id = v.created_by
+         WHERE v.page_id = #{pageId}
+         ORDER BY v.version_no DESC
+    </select>
+
+    <select id="selectPagePermissions" resultMap="PagePermissionMap">
+        /* PageMapper.selectPagePermissions */
+        SELECT wp.id,
+               wp.page_id,
+               wp.user_id,
+               u.display_name,
+               u.email,
+               wp.permission_type
+          FROM wiki_page_permission wp
+          INNER JOIN nexus_user u
+            ON u.id = wp.user_id
+         WHERE wp.page_id = #{pageId}
+         ORDER BY wp.permission_type ASC, u.display_name ASC
+    </select>
+
+</mapper>
